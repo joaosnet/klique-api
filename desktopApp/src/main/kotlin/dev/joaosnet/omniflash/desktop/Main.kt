@@ -36,6 +36,7 @@ fun main() {
     val source = DesktopGranSource(DesktopConfig.granDir(home))
     val sync = SyncController(repository, DesktopSyncTarget(DesktopConfig.syncDir(home)), DesktopPlatform.deviceName)
     val planNote = DesktopPlanNote(DesktopConfig.planNote(home))
+    val questionNotes = DesktopQuestionNotes(DesktopConfig.notesDir(home))
     val memory = WindowMemory(File(home, "window.properties"))
     val saved = memory.load()
     val keys = MutableSharedFlow<KeyCommand>(extraBufferCapacity = 8)
@@ -71,10 +72,17 @@ fun main() {
                     keys.tryEmit(tab)
                     return@Window true
                 }
+                if (ev.isCtrlPressed) return@Window false
                 when (ev.key) {
                     Key.Spacebar -> keys.tryEmit(KeyCommand.FLIP)
                     Key.DirectionRight -> keys.tryEmit(KeyCommand.RIGHT)
                     Key.DirectionLeft -> keys.tryEmit(KeyCommand.WRONG)
+                    Key.Enter, Key.NumPadEnter -> keys.tryEmit(KeyCommand.NEXT)
+                    Key.A, Key.One, Key.NumPad1 -> keys.tryEmit(KeyCommand.OPT_A)
+                    Key.B, Key.Two, Key.NumPad2 -> keys.tryEmit(KeyCommand.OPT_B)
+                    Key.C, Key.Three, Key.NumPad3 -> keys.tryEmit(KeyCommand.OPT_C)
+                    Key.D, Key.Four, Key.NumPad4 -> keys.tryEmit(KeyCommand.OPT_D)
+                    Key.E, Key.Five, Key.NumPad5 -> keys.tryEmit(KeyCommand.OPT_E)
                 }
                 false
             },
@@ -91,6 +99,7 @@ fun main() {
                     darkTheme = true,
                     keyCommands = keys,
                     hasKeyboard = true,
+                    questionNotes = questionNotes,
                     chrome = { GameTitleBar(controls, onClose = close) },
                 )
                 ResizeGrip(window, Modifier.align(Alignment.BottomEnd))

@@ -1,0 +1,61 @@
+-- Jogo de questões. As questões vêm das notas do Mentor (só leitura) no PC e chegam ao celular pela sincronização.
+-- question: "último que grava vence" (updated_at/deleted); alternativas uma por linha (A, B, C...).
+-- Respostas e partidas só crescem.
+CREATE TABLE question (
+    id TEXT NOT NULL PRIMARY KEY,
+    subject TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    stem TEXT NOT NULL,
+    options TEXT NOT NULL,
+    answer INTEGER NOT NULL,
+    explanation TEXT NOT NULL,
+    source TEXT NOT NULL,
+    ord INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE question_attempt (
+    id TEXT NOT NULL PRIMARY KEY,
+    question_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    answered_at INTEGER NOT NULL,
+    answer_date TEXT NOT NULL,
+    chosen INTEGER NOT NULL,
+    correct INTEGER NOT NULL,
+    subject TEXT NOT NULL
+);
+
+CREATE INDEX question_attempt_question ON question_attempt(question_id);
+
+CREATE TABLE quiz_run (
+    id TEXT NOT NULL PRIMARY KEY,
+    mode TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    finished_at INTEGER NOT NULL,
+    run_date TEXT NOT NULL,
+    total INTEGER NOT NULL,
+    correct INTEGER NOT NULL
+);
+
+selectQuestions:
+SELECT * FROM question WHERE deleted = 0 ORDER BY ord;
+
+selectAllQuestions:
+SELECT * FROM question;
+
+upsertQuestion:
+INSERT OR REPLACE INTO question VALUES ?;
+
+selectAttempts:
+SELECT * FROM question_attempt ORDER BY answered_at;
+
+insertAttempt:
+INSERT OR IGNORE INTO question_attempt VALUES ?;
+
+selectRuns:
+SELECT * FROM quiz_run ORDER BY finished_at;
+
+insertRun:
+INSERT OR IGNORE INTO quiz_run VALUES ?;

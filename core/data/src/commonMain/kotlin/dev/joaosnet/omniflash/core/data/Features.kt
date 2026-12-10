@@ -8,6 +8,8 @@ import dev.joaosnet.omniflash.core.data.db.Card
 import dev.joaosnet.omniflash.core.data.db.Exam_round
 import dev.joaosnet.omniflash.core.data.db.Plan_check
 import dev.joaosnet.omniflash.core.data.db.Plan_day
+import dev.joaosnet.omniflash.core.data.db.Question_attempt
+import dev.joaosnet.omniflash.core.data.db.Quiz_run
 import dev.joaosnet.omniflash.core.data.db.Review_log
 import dev.joaosnet.omniflash.core.domain.game.GameEngine
 import dev.joaosnet.omniflash.core.domain.game.GameInput
@@ -166,6 +168,11 @@ private data class GameRows2(
     val settings: List<App_setting>,
 )
 
+private data class GameRows3(
+    val attempts: List<Question_attempt>,
+    val runs: List<Quiz_run>,
+)
+
 fun OmniRepository.observeGame(): Flow<GameState> = combine(
     combine(
         db.cardQueries.selectEverything().asFlow().mapToList(io),
@@ -177,7 +184,11 @@ fun OmniRepository.observeGame(): Flow<GameState> = combine(
         db.planQueries.selectAllDays().asFlow().mapToList(io),
         db.appSettingQueries.selectAll().asFlow().mapToList(io),
     ) { r, d, s -> GameRows2(r, d, s) },
-) { a, b ->
+    combine(
+        db.quizQueries.selectAttempts().asFlow().mapToList(io),
+        db.quizQueries.selectRuns().asFlow().mapToList(io),
+    ) { at, ru -> GameRows3(at, ru) },
+) { a, b, q ->
     val disciplineOf = a.cards.associate { it.id to it.discipline }
     val examDate = b.settings.firstOrNull { it.key == Settings.EXAM_DATE }?.setting_value
         ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -196,6 +207,8 @@ fun OmniRepository.observeGame(): Flow<GameState> = combine(
             },
             cards = a.cards.filter { it.deleted == 0L }.map { it.toDomain() },
             examDate = examDate,
+            answers = q.attempts.map { GameReview(LocalDate.parse(it.answer_date), it.answered_at, it.correct != 0L, it.subject) },
+            quizRuns = q.runs.map { it.toDomain() },
         ),
     )
 }.flowOn(io)

@@ -4,22 +4,27 @@ App pessoal de estudo para concursos, para Android e Windows (Compose Multiplatf
 Reescrita do zero do OmniFlash antigo (Python/FastAPI + React), que está preservado na tag
 [`legacy-python-react`](../../tree/legacy-python-react).
 
-## O que faz hoje (v0.3)
+## O que faz hoje (v0.4)
 
 | Aba | Função |
 | --- | --- |
-| ☀️ Hoje | Plano do dia lido da nota do plano diário (mínimo ~2 h ou cheio 5–6 h), metas marcáveis e prévia de amanhã |
+| 🏰 Base | Herói e nível, botão **JOGAR** (próxima fase da campanha), missões do dia tiradas do plano mínimo (abrem o baú), atalho para os erros a revisar e jornada até a prova. O plano completo fica no Obsidian |
+| ⚔️ Jogar | Campanha: um mundo por matéria, fases de 5 questões por assunto com 1–3 estrelas, chefão do mundo (10 questões, vence com 60%). Sobrevivência com 3 vidas e recorde. Revisão espaçada das questões erradas. Rodada cronometrada do Gran |
 | 🃏 Revisar | Cada questão errada do Gran vira um card com SM-2 (arraste ← errei / acertei →); combo de acertos; filtro por matéria; anotar erro à mão; editar causa e "regra de 1 linha"; excluir |
-| ⏱️ Questões | Rodada cronometrada no ritmo da prova (ALEPA/CETAP e SEFAZ-AL/Cebraspe, onde um erro anula um acerto); com 20+ questões vira chefão; medalha por rodada |
 | 📈 Progresso | Heróis por matéria, patentes, medalhas, conquistas, causas dos erros, som, data da prova, sincronização e versão |
 
+As questões do jogo vêm das notas de questões (callout `[!answer]`) da pasta de concursos, lidas
+só para leitura ao abrir o app no PC (`OMNIFLASH_NOTES_DIR` ou `notes.dir` em
+`~/.omniflash/config.properties`). O celular recebe as questões, respostas e partidas pela sincronização.
+
 Jogo: XP, nível com título, sequência de dias 🔥 com escudo (a cada 7 dias de estudo, até 2),
-missões do dia com baú (+30 XP), combo (+10 XP a cada 5 acertos seguidos), jornada até a prova,
-um herói por matéria (perde XP só ao perder um chefão; o nível geral nunca cai) e 15 conquistas.
-Sons curtos, desligáveis em Progresso → Jogo.
+missões do dia com baú (+30 XP), combo (+10 XP a cada 5 acertos seguidos), +10 XP por estrela nova,
++50 XP por chefão, jornada até a prova, um herói por matéria (perde XP só ao perder um chefão; o nível
+geral nunca cai) e 20 conquistas. Sons curtos, desligáveis em Progresso → Jogo.
 
 No Windows: janela escura de jogo com barra própria, menu lateral, painel do jogador em telas
-largas e atalhos (Ctrl+1..4 trocam de aba; Espaço vira o card; ← errei; → acertei).
+largas e atalhos (Ctrl+1..4 trocam de aba; no jogo, A–E ou 1–5 respondem e Enter segue;
+nos cards, Espaço vira, ← errei, → acertei).
 
 ## Sincronizar celular e PC (Google Drive)
 

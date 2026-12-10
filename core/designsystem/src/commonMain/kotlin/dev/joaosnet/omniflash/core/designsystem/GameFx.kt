@@ -54,7 +54,15 @@ fun rememberFeedback(): Feedback {
 }
 
 /** Atalhos de teclado (Windows). No celular o fluxo fica vazio. */
-enum class KeyCommand { TAB_1, TAB_2, TAB_3, TAB_4, FLIP, RIGHT, WRONG }
+enum class KeyCommand {
+    TAB_1, TAB_2, TAB_3, TAB_4, FLIP, RIGHT, WRONG,
+    /** Alternativas A–E (teclas A–E ou 1–5) e Enter para seguir, na tela de jogo. */
+    OPT_A, OPT_B, OPT_C, OPT_D, OPT_E, NEXT,
+    ;
+
+    /** Índice da alternativa (0 = A) ou null. */
+    val option: Int? get() = ordinal.minus(OPT_A.ordinal).takeIf { it in 0..4 }
+}
 
 val LocalKeyCommands = staticCompositionLocalOf<Flow<KeyCommand>> { emptyFlow() }
 

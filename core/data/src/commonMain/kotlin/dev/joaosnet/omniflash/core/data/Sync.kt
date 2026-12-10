@@ -5,6 +5,9 @@ import dev.joaosnet.omniflash.core.data.db.Card
 import dev.joaosnet.omniflash.core.data.db.Exam_round
 import dev.joaosnet.omniflash.core.data.db.Plan_check
 import dev.joaosnet.omniflash.core.data.db.Plan_day
+import dev.joaosnet.omniflash.core.data.db.Question
+import dev.joaosnet.omniflash.core.data.db.Question_attempt
+import dev.joaosnet.omniflash.core.data.db.Quiz_run
 import dev.joaosnet.omniflash.core.data.db.Review_log
 import dev.joaosnet.omniflash.core.domain.sync.Lww
 import kotlinx.coroutines.withContext
@@ -24,6 +27,27 @@ data class SyncFile(
     val rounds: List<RoundDto> = emptyList(),
     /** Ajustes compartilhados (data da prova). Os "local.*" não entram. */
     val settings: List<SettingDto> = emptyList(),
+    /** Questões das notas (o celular não lê as notas: recebe daqui). */
+    val questions: List<QuestionDto> = emptyList(),
+    val answers: List<AnswerDto> = emptyList(),
+    val quizRuns: List<QuizRunDto> = emptyList(),
+)
+
+@Serializable
+data class QuestionDto(
+    val id: String, val subject: String, val topic: String, val stem: String, val options: String, val answer: Long,
+    val explanation: String, val source: String, val order: Long, val updatedAt: Long, val deleted: Long = 0,
+)
+
+@Serializable
+data class AnswerDto(
+    val id: String, val questionId: String, val runId: String, val mode: String, val answeredAt: Long, val date: String,
+    val chosen: Long, val correct: Long, val subject: String,
+)
+
+@Serializable
+data class QuizRunDto(
+    val id: String, val mode: String, val stage: String, val finishedAt: Long, val date: String, val total: Long, val correct: Long,
 )
 
 @Serializable
@@ -81,6 +105,11 @@ suspend fun OmniRepository.sync(target: SyncTarget, device: String): SyncSummary
         )
         val localReviewIds = local.reviews.mapTo(HashSet()) { it.id }
         val reviews = remote.reviews.filter { it.id !in localReviewIds }.distinctBy { it.id }
+        val questions = Lww.newerRemote(local.questions, remote.questions, { it.id }, { it.updatedAt })
+        val localAnswerIds = local.answers.mapTo(HashSet()) { it.id }
+        val answers = remote.answers.filter { it.id !in localAnswerIds }.distinctBy { it.id }
+        val localRunIds = local.quizRuns.mapTo(HashSet()) { it.id }
+        val quizRuns = remote.quizRuns.filter { it.id !in localRunIds }.distinctBy { it.id }
         db.transaction {
             cards.forEach { db.cardQueries.upsert(it.toRow()) }
             days.forEach { db.planQueries.upsertDay(it.toRow()) }
@@ -88,11 +117,19 @@ suspend fun OmniRepository.sync(target: SyncTarget, device: String): SyncSummary
             rounds.forEach { db.examRoundQueries.upsert(it.toRow()) }
             reviews.forEach { db.reviewLogQueries.insertIfAbsent(it.toRow()) }
             settings.forEach { db.appSettingQueries.upsert(App_setting(it.key, it.value, it.updatedAt)) }
+            questions.forEach { db.quizQueries.upsertQuestion(it.toRow()) }
+            answers.forEach { db.quizQueries.insertAttempt(it.toRow()) }
+            quizRuns.forEach { db.quizQueries.insertRun(it.toRow()) }
         }
         val merged = snapshot(device)
         target.write(syncJson.encodeToString(SyncFile.serializer(), merged))
-        val total = merged.cards.size + merged.reviews.size + merged.planDays.size + merged.planChecks.size + merged.rounds.size + merged.settings.size
-        SyncSummary(cards.size + days.size + checks.size + rounds.size + reviews.size + settings.size, total)
+        val total = merged.cards.size + merged.reviews.size + merged.planDays.size + merged.planChecks.size + merged.rounds.size +
+            merged.settings.size + merged.questions.size + merged.answers.size + merged.quizRuns.size
+        SyncSummary(
+            cards.size + days.size + checks.size + rounds.size + reviews.size + settings.size +
+                questions.size + answers.size + quizRuns.size,
+            total,
+        )
     } catch (e: Exception) {
         SyncSummary(0, 0, e.message ?: e::class.simpleName)
     }
@@ -109,7 +146,17 @@ internal fun OmniRepository.snapshot(device: String) = SyncFile(
     settings = db.appSettingQueries.selectAll().executeAsList()
         .filter { !it.key.startsWith(Settings.LOCAL_PREFIX) }
         .map { SettingDto(it.key, it.setting_value, it.updated_at) },
+    questions = db.quizQueries.selectAllQuestions().executeAsList().map { it.toDto() },
+    answers = db.quizQueries.selectAttempts().executeAsList().map { it.toDto() },
+    quizRuns = db.quizQueries.selectRuns().executeAsList().map { it.toDto() },
 )
+
+private fun Question.toDto() = QuestionDto(id, subject, topic, stem, options, answer, explanation, source, ord, updated_at, deleted)
+private fun QuestionDto.toRow() = Question(id, subject, topic, stem, options, answer, explanation, source, order, updatedAt, deleted)
+private fun Question_attempt.toDto() = AnswerDto(id, question_id, run_id, mode, answered_at, answer_date, chosen, correct, subject)
+private fun AnswerDto.toRow() = Question_attempt(id, questionId, runId, mode, answeredAt, date, chosen, correct, subject)
+private fun Quiz_run.toDto() = QuizRunDto(id, mode, stage, finished_at, run_date, total, correct)
+private fun QuizRunDto.toRow() = Quiz_run(id, mode, stage, finishedAt, date, total, correct)
 
 private fun Card.toDto() = CardDto(
     id, question_id, discipline, subject, board, year, cause, rule, link, first_wrong_date, attempts, wrong_count,

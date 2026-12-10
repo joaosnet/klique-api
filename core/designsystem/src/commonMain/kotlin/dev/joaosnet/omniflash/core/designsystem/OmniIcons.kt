@@ -45,6 +45,33 @@ object OmniIcons {
         close()
     }
 
+    /** Aba Base: castelo. */
+    val Base: ImageVector by lazy {
+        icon("base") {
+            fill {
+                moveTo(3f, 21f); lineTo(3f, 7f); lineTo(6f, 7f); lineTo(6f, 9.5f); lineTo(8f, 9.5f); lineTo(8f, 7f)
+                lineTo(10.5f, 7f); lineTo(10.5f, 4f); lineTo(13.5f, 4f); lineTo(13.5f, 7f)
+                lineTo(16f, 7f); lineTo(16f, 9.5f); lineTo(18f, 9.5f); lineTo(18f, 7f); lineTo(21f, 7f); lineTo(21f, 21f)
+                lineTo(14.5f, 21f); lineTo(14.5f, 16f)
+                curveTo(14.5f, 14.6f, 13.4f, 13.5f, 12f, 13.5f)
+                curveTo(10.6f, 13.5f, 9.5f, 14.6f, 9.5f, 16f)
+                lineTo(9.5f, 21f); close()
+            }
+        }
+    }
+
+    /** Aba Jogar: espada. */
+    val Play: ImageVector by lazy {
+        icon("play") {
+            stroke(2.2f) {
+                moveTo(19.5f, 4.5f); lineTo(19.5f, 7.5f); lineTo(9f, 18f)
+                moveTo(19.5f, 4.5f); lineTo(16.5f, 4.5f); lineTo(6f, 15f)
+                moveTo(4.5f, 13.5f); lineTo(10.5f, 19.5f)
+                moveTo(7.5f, 16.5f); lineTo(4f, 20f)
+            }
+        }
+    }
+
     /** Aba Hoje: sol nascendo. */
     val Today: ImageVector by lazy {
         icon("today") {

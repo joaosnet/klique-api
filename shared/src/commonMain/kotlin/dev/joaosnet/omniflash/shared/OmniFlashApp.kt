@@ -58,6 +58,8 @@ import dev.joaosnet.omniflash.core.data.AppUpdate
 import dev.joaosnet.omniflash.core.data.GranCsvSource
 import dev.joaosnet.omniflash.core.data.OmniRepository
 import dev.joaosnet.omniflash.core.data.PlanNoteSource
+import dev.joaosnet.omniflash.core.data.QuestionNoteSource
+import dev.joaosnet.omniflash.core.data.importQuestionNotes
 import dev.joaosnet.omniflash.core.data.Settings
 import dev.joaosnet.omniflash.core.data.SyncTarget
 import dev.joaosnet.omniflash.core.data.checkForUpdate
@@ -87,9 +89,11 @@ import dev.joaosnet.omniflash.core.domain.game.Gamification
 import dev.joaosnet.omniflash.core.domain.game.Sfx
 import dev.joaosnet.omniflash.core.domain.plan.PlanNoteParser
 import dev.joaosnet.omniflash.feature.cards.CardsScreen
-import dev.joaosnet.omniflash.feature.plano.PlanoScreen
+import dev.joaosnet.omniflash.feature.plano.BaseScreen
 import dev.joaosnet.omniflash.feature.progresso.ProgressoScreen
-import dev.joaosnet.omniflash.feature.questoes.QuestoesScreen
+import dev.joaosnet.omniflash.feature.questoes.JogarScreen
+import dev.joaosnet.omniflash.feature.questoes.Match
+import dev.joaosnet.omniflash.feature.questoes.newMatch
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -103,9 +107,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.TimeSource
 
 enum class Tab(val label: String, val icon: ImageVector, val key: String) {
-    HOJE("Hoje", OmniIcons.Today, "Ctrl+1"),
-    REVISAR("Revisar", OmniIcons.Review, "Ctrl+2"),
-    QUESTOES("Questões", OmniIcons.Timer, "Ctrl+3"),
+    BASE("Base", OmniIcons.Base, "Ctrl+1"),
+    JOGAR("Jogar", OmniIcons.Play, "Ctrl+2"),
+    REVISAR("Revisar", OmniIcons.Review, "Ctrl+3"),
     PROGRESSO("Progresso", OmniIcons.Trophy, "Ctrl+4"),
 }
 
@@ -140,6 +144,8 @@ fun OmniFlashApp(
     sync: SyncController,
     platform: AppPlatform,
     planNote: PlanNoteSource? = null,
+    /** Notas com questões de treino (só no PC; o celular recebe pela sincronização). */
+    questionNotes: QuestionNoteSource? = null,
     darkTheme: Boolean? = null,
     keyCommands: Flow<KeyCommand> = emptyFlow(),
     hasKeyboard: Boolean = false,
@@ -147,7 +153,8 @@ fun OmniFlashApp(
     chrome: @Composable () -> Unit = {},
 ) {
     OmniTheme(darkTheme = darkTheme) {
-        var tab by remember { mutableStateOf(Tab.HOJE) }
+        var tab by remember { mutableStateOf(Tab.BASE) }
+        var match by remember { mutableStateOf<Match?>(null) }
         var booting by remember { mutableStateOf(true) }
         var bootMessage by remember { mutableStateOf("Abrindo o baú de erros…") }
         val game by remember { repository.observeGame() }.collectAsState(initial = null)
@@ -164,7 +171,7 @@ fun OmniFlashApp(
             }
         }
 
-        // Ao abrir: CSV do Gran e plano das notas (no máx. 3 s de tela de carregamento), depois sincroniza.
+        // Ao abrir: CSV do Gran, plano e questões das notas (no máx. 3 s de tela de carregamento), depois sincroniza.
         LaunchedEffect(Unit) {
             val start = TimeSource.Monotonic.markNow()
             // A leitura segue em segundo plano se passar de 3 s (Drive lento): a tela abre mesmo assim.
@@ -176,6 +183,10 @@ fun OmniFlashApp(
                 planNote?.let { note ->
                     bootMessage = "Carregando o plano do dia…"
                     runCatching { note.read()?.let { repository.importPlan(PlanNoteParser.parse(it, repository.today())) } }
+                }
+                questionNotes?.let { notes ->
+                    bootMessage = "Lendo as questões das notas…"
+                    runCatching { repository.importQuestionNotes(notes.read()) }
                 }
             }
             withTimeoutOrNull(3_000) { imports.join() }
@@ -200,9 +211,9 @@ fun OmniFlashApp(
         LaunchedEffect(keyCommands) {
             keyCommands.collect { cmd ->
                 when (cmd) {
-                    KeyCommand.TAB_1 -> tab = Tab.HOJE
-                    KeyCommand.TAB_2 -> tab = Tab.REVISAR
-                    KeyCommand.TAB_3 -> tab = Tab.QUESTOES
+                    KeyCommand.TAB_1 -> tab = Tab.BASE
+                    KeyCommand.TAB_2 -> tab = Tab.JOGAR
+                    KeyCommand.TAB_3 -> tab = Tab.REVISAR
                     KeyCommand.TAB_4 -> tab = Tab.PROGRESSO
                     else -> Unit
                 }
@@ -234,9 +245,18 @@ fun OmniFlashApp(
                                 snackbar = snackbar,
                             ) {
                                 when (tab) {
-                                    Tab.HOJE -> PlanoScreen(repository, game)
+                                    Tab.BASE -> BaseScreen(
+                                        repository, game,
+                                        onPlay = { plan ->
+                                            if (plan.questions.isNotEmpty()) {
+                                                match = repository.newMatch(plan, 0)
+                                                tab = Tab.JOGAR
+                                            }
+                                        },
+                                        onOpenCards = { tab = Tab.REVISAR },
+                                    )
+                                    Tab.JOGAR -> JogarScreen(repository, match, onMatch = { match = it })
                                     Tab.REVISAR -> CardsScreen(repository, source, game)
-                                    Tab.QUESTOES -> QuestoesScreen(repository)
                                     Tab.PROGRESSO -> ProgressoScreen(repository, game) {
                                         SettingsSection(
                                             repository, sync, platform,
@@ -398,7 +418,7 @@ private fun PlayerPanel(game: GameState, modifier: Modifier = Modifier) {
         Text("🏅 Conquistas: $unlocked/${game.achievements.size}", style = MaterialTheme.typography.bodyMedium)
         if (LocalHasKeyboard.current) {
             Text(
-                "Atalhos: Ctrl+1..4 trocam de aba · Espaço vira o card · ← errei · → acertei",
+                "Atalhos: Ctrl+1..4 trocam de aba · no jogo, A–E (ou 1–5) respondem e Enter segue · nos cards, Espaço vira, ← errei, → acertei",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

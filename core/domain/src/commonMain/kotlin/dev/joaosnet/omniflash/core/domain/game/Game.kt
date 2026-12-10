@@ -4,6 +4,9 @@ import dev.joaosnet.omniflash.core.domain.model.ErrorCard
 import dev.joaosnet.omniflash.core.domain.plan.DefaultPlan
 import dev.joaosnet.omniflash.core.domain.questoes.ExamProfiles
 import dev.joaosnet.omniflash.core.domain.questoes.RoundResult
+import dev.joaosnet.omniflash.core.domain.quiz.Campaigns
+import dev.joaosnet.omniflash.core.domain.quiz.QuizMode
+import dev.joaosnet.omniflash.core.domain.quiz.QuizRun
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
@@ -26,6 +29,10 @@ data class GameInput(
     val cards: List<ErrorCard> = emptyList(),
     /** Data da prova, definida pelo João no app. Nula = jornada ainda sem destino. */
     val examDate: LocalDate? = null,
+    /** Respostas nas questões do jogo (campanha, chefão, sobrevivência, revisão), com a matéria. */
+    val answers: List<GameReview> = emptyList(),
+    /** Partidas terminadas do jogo de questões. */
+    val quizRuns: List<QuizRun> = emptyList(),
 )
 
 /** Missões do dia = metas do plano mínimo. Todas feitas abrem o baú. */
@@ -66,6 +73,8 @@ object GameEngine {
     /** Um escudo a cada 7 dias seguidos de estudo; guarda no máximo 2. */
     const val SHIELD_EVERY = 7
     const val MAX_SHIELDS = 2
+    /** Cada estrela da melhor partida de cada fase (repetir a fase não soma de novo). */
+    const val XP_STAR = 10
 
     fun compute(input: GameInput): GameState {
         val today = input.today
@@ -75,7 +84,8 @@ object GameEngine {
         fun required(day: LocalDate) = input.planMinimum[day]?.takeIf { it.isNotEmpty() } ?: DefaultPlan.minimo
         val chestDays = doneMinimum.filter { (day, goals) -> goals.containsAll(required(day)) }.keys
 
-        val combos = combos(input.reviews, today)
+        val combos = combos(input.reviews + input.answers, today)
+        val quiz = QuizFacts.of(input.quizRuns)
         val battles = input.rounds.filter { Bosses.isBoss(it) }.sortedByDescending { it.updatedAtMillis }.map {
             BossBattle(it, Bosses.forRound(it), Bosses.won(it), Medals.forRound(it))
         }
@@ -86,9 +96,13 @@ object GameEngine {
             input.rounds.sumOf { it.answered } * Gamification.XP_ROUND_QUESTION +
             chestDays.size * XP_CHEST +
             combos.bonusXp +
-            bossesWon * XP_BOSS
+            bossesWon * XP_BOSS +
+            input.answers.sumOf { Gamification.xpFor(it.correct) } +
+            quiz.bestStars.values.sum() * XP_STAR +
+            quiz.worldBossesWon.size * XP_BOSS
 
-        val studyDays = input.reviews.mapTo(HashSet()) { it.date } + done.map { it.date } + input.rounds.map { it.date }
+        val studyDays = input.reviews.mapTo(HashSet()) { it.date } + done.map { it.date } + input.rounds.map { it.date } +
+            input.answers.map { it.date }
         val streak = streak(studyDays, today)
         val level = 1 + xp / Gamification.XP_PER_LEVEL
         val player = PlayerStats(
@@ -103,7 +117,7 @@ object GameEngine {
 
         val todayRequired = required(today)
         val missions = Missions(todayRequired.count { it in doneMinimum[today].orEmpty() }, todayRequired.size)
-        val heroes = Heroes.build(input.reviews, input.rounds)
+        val heroes = Heroes.build(input.reviews + input.answers, input.rounds, quiz.worldBossesWon)
         val ranks = Gamification.progressByDiscipline(input.cards, today).map { SubjectRank(it, Ranks.forProgress(it)) }
         val medals = input.rounds.mapNotNull { Medals.forRound(it) }.groupingBy { it }.eachCount()
         val journey = Journeys.of(input.examDate, studyDays.minOrNull(), today)
@@ -120,6 +134,11 @@ object GameEngine {
                 bestHeroLevel = heroes.maxOfOrNull { it.level } ?: 0,
                 diamondRanks = ranks.count { it.rank == Rank.DIAMANTE && it.progress.total >= Ranks.MIN_CARDS_FOR_DIAMOND },
                 longestRound = input.rounds.maxOfOrNull { it.answered } ?: 0,
+                answers = input.answers.size,
+                phasesCleared = quiz.bestStars.count { it.value > 0 },
+                perfectPhases = quiz.bestStars.count { it.value == 3 },
+                worldBosses = quiz.worldBossesWon.size,
+                survivalBest = quiz.survivalBest,
             ),
         )
 
@@ -135,6 +154,35 @@ object GameEngine {
             journey = journey,
             chestsOpened = chestDays.size,
         )
+    }
+
+    /** Resumo das partidas do jogo de questões que valem XP. */
+    internal data class QuizFacts(
+        val bestStars: Map<String, Int>,
+        /** Mundo → momento da primeira vitória contra o chefão. */
+        val worldBossesWon: Map<String, Long>,
+        val survivalBest: Int,
+    ) {
+        companion object {
+            fun of(runs: List<QuizRun>): QuizFacts {
+                val stars = HashMap<String, Int>()
+                val bosses = HashMap<String, Long>()
+                runs.forEach { r ->
+                    when (r.mode) {
+                        QuizMode.FASE -> {
+                            val s = Campaigns.stars(r.correct, r.total)
+                            if (s > (stars[r.stage] ?: 0)) stars[r.stage] = s
+                        }
+                        QuizMode.CHEFE -> if (r.bossWon) {
+                            if (r.atMillis < (bosses[r.stage] ?: Long.MAX_VALUE)) bosses[r.stage] = r.atMillis
+                        }
+                        else -> Unit
+                    }
+                }
+                val survival = runs.filter { it.mode == QuizMode.SOBREVIVENCIA }.maxOfOrNull { it.correct } ?: 0
+                return QuizFacts(stars, bosses, survival)
+            }
+        }
     }
 
     internal data class ComboStats(val bonusXp: Int, val currentToday: Int, val bestToday: Int, val bestEver: Int)
@@ -243,7 +291,7 @@ object Heroes {
         listOf("tribut", "fiscal") to HeroClass("🏛️", "Sentinela do Fisco"),
         listOf("contab", "auditoria", "custos") to HeroClass("🧮", "Alquimista do Balanço"),
         listOf("econom", "financ") to HeroClass("📈", "Oráculo do Mercado"),
-        listOf("informatica", "tecnologia", "dados", "computa", "programacao", "redes", "seguranca da informacao") to HeroClass("💻", "Ciber-Ronin"),
+        listOf("informatica", " ti ", "tecnologia", "dados", "computa", "programacao", "redes", "seguranca da informacao") to HeroClass("💻", "Ciber-Ronin"),
         listOf("ingles", "espanhol") to HeroClass("🌍", "Viajante Poliglota"),
         listOf("etica") to HeroClass("🕊️", "Monge da Ética"),
         listOf("legisla", "regimento", "estatuto", "lei ") to HeroClass("📚", "Escriba das Leis"),
@@ -260,7 +308,7 @@ object Heroes {
     )
 
     fun classFor(discipline: String): HeroClass {
-        val k = "${key(discipline)} "
+        val k = " ${key(discipline)} "
         return classes.firstOrNull { (words, _) -> words.any { it in k } }?.second ?: DEFAULT_CLASS
     }
 
@@ -282,7 +330,8 @@ object Heroes {
 
     private class Ev(val at: Long, val gain: Int, val won: Boolean = false, val lost: Boolean = false)
 
-    fun build(reviews: List<GameReview>, rounds: List<RoundResult>): List<Hero> {
+    /** [worldBosses]: mundo da campanha (chave da matéria) → quando venceu o chefão. */
+    fun build(reviews: List<GameReview>, rounds: List<RoundResult>, worldBosses: Map<String, Long> = emptyMap()): List<Hero> {
         val names = HashMap<String, MutableMap<String, Int>>()
         val events = HashMap<String, MutableList<Ev>>()
         fun add(discipline: String, ev: Ev) {
@@ -297,6 +346,9 @@ object Heroes {
             val won = boss && Bosses.won(r)
             val gain = r.answered * Gamification.XP_ROUND_QUESTION + if (won) GameEngine.XP_BOSS else 0
             add(r.discipline, Ev(r.updatedAtMillis, gain, won = won, lost = boss && !won))
+        }
+        worldBosses.forEach { (world, at) ->
+            if (world in events) add(names.getValue(world).maxByOrNull { it.value }!!.key, Ev(at, GameEngine.XP_BOSS, won = true))
         }
         return events.map { (k, list) ->
             var xp = 0
@@ -423,6 +475,11 @@ object Achievements {
         val bestHeroLevel: Int,
         val diamondRanks: Int,
         val longestRound: Int,
+        val answers: Int = 0,
+        val phasesCleared: Int = 0,
+        val perfectPhases: Int = 0,
+        val worldBosses: Int = 0,
+        val survivalBest: Int = 0,
     )
 
     fun evaluate(f: Facts): List<Achievement> = listOf(
@@ -441,5 +498,10 @@ object Achievements {
         Achievement("🦸", "Herói nível 5", "Levar um herói ao nível 5", f.bestHeroLevel >= 5),
         Achievement("💎", "Diamante", "Dominar 80% dos cards de uma matéria", f.diamondRanks >= 1),
         Achievement("🏃", "Maratona", "Fazer uma rodada de 50+ questões", f.longestRound >= 50),
+        Achievement("🗺️", "Primeira fase", "Passar uma fase da campanha", f.phasesCleared >= 1),
+        Achievement("⭐", "Três estrelas", "Gabaritar uma fase da campanha", f.perfectPhases >= 1),
+        Achievement("🏰", "Senhor do mundo", "Vencer o chefão de um mundo", f.worldBosses >= 1),
+        Achievement("❤️", "Sobrevivente", "Fazer 15 pontos na sobrevivência", f.survivalBest >= 15),
+        Achievement("🎯", "Cem questões", "Responder 100 questões no jogo", f.answers >= 100),
     )
 }
