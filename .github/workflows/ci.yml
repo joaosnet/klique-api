@@ -1,0 +1,41 @@
+# Testes e build a cada push: só compila e testa, não publica nada e não usa segredos.
+name: CI
+
+on:
+  push:
+    branches: [kotlin]
+  pull_request:
+    branches: [kotlin]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Plataforma Android 37.1 (Compose 1.13 compila contra ela)
+        run: yes | sdkmanager "platforms;android-37.1" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Testes (regras e banco)
+        run: ./gradlew :core:domain:desktopTest :core:data:desktopTest --console=plain
+
+      - name: Build Windows/desktop e APK de debug
+        run: ./gradlew :desktopApp:compileKotlin :androidApp:assembleDebug --console=plain
