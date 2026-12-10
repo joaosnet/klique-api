@@ -45,7 +45,7 @@ Cada etapa só é publicada se compilar e os testes passarem.
 - [x] Script de release (`scripts/release.ps1`): versão, tag, APK no GitHub Releases deste repo
 - [x] No app: verificar a última release e oferecer baixar (Android pede um toque para instalar)
 - [ ] MSI do Windows na release (`packageMsi`)
-- [ ] CI no GitHub Actions: testes + build a cada push
+- [x] CI no GitHub Actions: testes + build (desktop e APK debug) a cada push
 
 ## 6. Progresso e gamificação
 - [ ] Gráfico de acertos por dia e por matéria
