@@ -52,7 +52,7 @@ fun OmniRepository.observeQuiz(): Flow<QuizData> =
 
 /** Lê as notas (cada uma com sua posição na pasta) e grava as questões. */
 suspend fun OmniRepository.importQuestionNotes(notes: List<NoteText>): Int =
-    importQuestions(notes.flatMapIndexed { i, n -> runCatching { QuestionNoteParser.parse(n.text, n.name, i) }.getOrDefault(emptyList()) })
+    importQuestions(QuestionNoteParser.uniqueIds(notes.flatMapIndexed { i, n -> runCatching { QuestionNoteParser.parse(n.text, n.name, i) }.getOrDefault(emptyList()) }))
 
 /**
  * Grava as questões lidas das notas. Só mexe (e só muda o carimbo) no que mudou.

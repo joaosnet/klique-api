@@ -109,6 +109,64 @@ class QuizTest {
     }
 
     @Test
+    fun sameStemDifferentOptionsGetOwnIds() {
+        val md = listOf(
+            "---", "materia: \"Mundo Fictício\"", "---", "## Planetas",
+            "**1.** Assinale a correta.", "A) Sol é estrela", "B) Lua é planeta", "",
+            "> [!answer]- Ver resposta", "> **A.** Sim.", "",
+            "**2.** Assinale a correta.", "A) Marte é gasoso", "B) Terra tem uma lua", "",
+            "> [!answer]- Ver resposta", "> **B.** Sim.", "",
+        ).joinToString("\n")
+        val parsed = QuestionNoteParser.parse(md)
+        assertEquals(parsed[0].id, parsed[1].id)
+        val fixed = QuestionNoteParser.uniqueIds(parsed + parsed[0])
+        assertEquals(parsed[0].id, fixed[0].id)
+        assertTrue(fixed[1].id != fixed[0].id)
+        assertEquals(fixed[0].id, fixed[2].id) // cópia exata continua igual
+        assertEquals(fixed[1].id, QuestionNoteParser.uniqueIds(parsed)[1].id) // estável
+    }
+
+    @Test
+    fun keepsCodeBlocksWithIndentation() {
+        val f = "```"
+        val md = listOf(
+            "---", "materia: \"Mundo Fictício\"", "---",
+            "## Laços",
+            "**1.** Qual é a saída do código abaixo?",
+            "${f}python",
+            "# comentário que não é título",
+            "s = 0",
+            "for k in range(3):",
+            "    s += *k*",
+            "",
+            "A) não é alternativa",
+            "print(s)",
+            f,
+            "Escolha *uma*:",
+            "A) 3", "B) 0", "C) erro",
+            "",
+            "> [!answer]- Ver resposta",
+            "> **A.** 0 + 1 + 2 = 3.",
+            "",
+            "## Notas relacionadas",
+            "- [[Outra nota]]",
+        ).joinToString("\n")
+        val qs = QuestionNoteParser.parse(md)
+        assertEquals(1, qs.size)
+        val q = qs.single()
+        assertEquals("Laços", q.topic)
+        assertEquals(listOf("3", "0", "erro"), q.options)
+        val seg = QuestionNoteParser.segments(q.stem)
+        assertEquals(3, seg.size, q.stem)
+        assertEquals(false to "Qual é a saída do código abaixo?", seg[0])
+        assertEquals(
+            true to "# comentário que não é título\ns = 0\nfor k in range(3):\n    s += *k*\n\nA) não é alternativa\nprint(s)",
+            seg[1],
+        )
+        assertEquals(false to "Escolha uma:", seg[2])
+    }
+
+    @Test
     fun topicFallsBackToTitleAndIdsAreStable() {
         val md = """
             # Lei Imaginária

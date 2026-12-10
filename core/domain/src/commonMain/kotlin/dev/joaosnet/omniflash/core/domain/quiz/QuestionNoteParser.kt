@@ -98,9 +98,20 @@ object QuestionNoteParser {
             number = -1; stem.clear(); options.clear(); answer = -1; explanation.clear(); state = 0
         }
 
+        var inFence = false
         for (i in body until lines.size) {
             val raw = lines[i]
             val line = raw.trim()
+            // Bloco de código (```python ... ```): fica no enunciado com a indentação, sem virar título ou alternativa.
+            if (line.startsWith(FENCE)) {
+                inFence = !inFence
+                if (state == 1) stem.append('\n').append(FENCE)
+                continue
+            }
+            if (inFence) {
+                if (state == 1) stem.append('\n').append(raw.trimEnd())
+                continue
+            }
             if (line.startsWith("## ") || line.startsWith("# ")) {
                 flush()
                 val heading = line.trimStart('#').trim()
@@ -178,8 +189,36 @@ object QuestionNoteParser {
         return out.map { it.trim().removeSuffix("·").trim() }
     }
 
-    /** Tira a marcação do Markdown que não faz sentido no jogo: negrito, itálico, crases e links do Obsidian. */
+    /** Marca de bloco de código. Fica no enunciado para a tela mostrar o código em fonte fixa. */
+    const val FENCE = "```"
+
+    /**
+     * Tira a marcação do Markdown que não faz sentido no jogo: negrito, itálico, crases e links do Obsidian.
+     * Blocos de código ficam intactos (com indentação) entre linhas [FENCE].
+     */
     fun clean(text: String): String {
+        val parts = text.split(FENCE)
+        if (parts.size < 3) return cleanInline(text)
+        val sb = StringBuilder()
+        parts.forEachIndexed { i, p ->
+            if (i % 2 == 1) {
+                val code = p.split('\n').dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }.joinToString("\n") { it.trimEnd() }
+                sb.append('\n').append(FENCE).append('\n').append(code).append('\n').append(FENCE).append('\n')
+            } else {
+                sb.append(cleanInline(p))
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    /** Divide o enunciado em trechos de texto (false) e de código (true), para a tela. */
+    fun segments(stem: String): List<Pair<Boolean, String>> =
+        stem.split(FENCE).mapIndexedNotNull { i, p ->
+            val t = if (i % 2 == 1) p.trim('\n') else p.trim()
+            if (t.isBlank()) null else (i % 2 == 1) to t
+        }
+
+    private fun cleanInline(text: String): String {
         var t = wikiAlias.replace(text) { it.groupValues[2] }
         t = wiki.replace(t) { it.groupValues[1].substringAfterLast('/').substringBefore('#') }
         // Trechos de código (`=A1*$B$1`) ficam como estão, só sem as crases.
@@ -193,6 +232,31 @@ object QuestionNoteParser {
     /** Nota sem "##" de assunto: usa o título; "Questões de X" vira "Treino misto". */
     private fun fallbackTopic(title: String): String =
         if (Heroes.key(title).startsWith("questoes")) "Treino misto" else title
+
+    /**
+     * Enunciados iguais com alternativas diferentes ("Assinale a alternativa correta.") ganham id próprio,
+     * senão uma questão apagaria a outra. Cópia exata (mesmas alternativas) continua com o mesmo id.
+     */
+    fun uniqueIds(questions: List<Question>): List<Question> {
+        val seen = HashMap<String, List<String>>()
+        return questions.map { q ->
+            val prev = seen[q.id]
+            when {
+                prev == null -> q.also { seen[q.id] = q.options }
+                prev == q.options -> q
+                else -> {
+                    var n = 1
+                    var id: String
+                    do {
+                        id = idFor(q.subject, q.stem + "|" + q.options.joinToString("|") + if (n > 1) "|$n" else "")
+                        n++
+                    } while (seen[id].let { it != null && it != q.options })
+                    seen[id] = q.options
+                    q.copy(id = id)
+                }
+            }
+        }
+    }
 
     /** Id estável: a mesma questão tem o mesmo id no PC e no celular, mesmo se a nota mudar de pasta. */
     fun idFor(subject: String, stem: String): String {

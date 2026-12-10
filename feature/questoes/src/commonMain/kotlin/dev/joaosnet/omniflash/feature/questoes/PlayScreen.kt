@@ -1,6 +1,7 @@
 package dev.joaosnet.omniflash.feature.questoes
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +52,7 @@ import dev.joaosnet.omniflash.core.domain.game.GameEngine
 import dev.joaosnet.omniflash.core.domain.game.Gamification
 import dev.joaosnet.omniflash.core.domain.game.Sfx
 import dev.joaosnet.omniflash.core.domain.quiz.Campaigns
+import dev.joaosnet.omniflash.core.domain.quiz.QuestionNoteParser
 import dev.joaosnet.omniflash.core.domain.quiz.QuizMode
 import dev.joaosnet.omniflash.core.domain.quiz.QuizSession
 import kotlinx.coroutines.launch
@@ -187,7 +190,21 @@ private fun QuestionPanel(s: QuizSession, onChoose: (Int) -> Unit, onNext: () ->
         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${q.subject} · ${q.topic}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(q.stem, style = MaterialTheme.typography.bodyLarge)
+                QuestionNoteParser.segments(q.stem).forEach { (code, text) ->
+                    if (code) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 14.sp,
+                                softWrap = false,
+                                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(10.dp),
+                            )
+                        }
+                    } else {
+                        Text(text, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
             }
         }
 
