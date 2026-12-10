@@ -35,7 +35,8 @@ object ErrorCardBuilder {
                 subject = pick { it.subject }.ifEmpty { old?.subject.orEmpty() },
                 board = pick { it.board }.ifEmpty { old?.board.orEmpty() },
                 year = sorted.lastOrNull { it.year != null }?.year ?: old?.year,
-                cause = wrong.lastOrNull { it.cause.isNotBlank() }?.cause ?: old?.cause.orEmpty(),
+                // A causa escrita/editada no app vale mais que a do CSV.
+                cause = old?.cause?.takeIf { it.isNotBlank() } ?: wrong.lastOrNull { it.cause.isNotBlank() }?.cause.orEmpty(),
                 rule = old?.rule.orEmpty(),
                 link = pick { it.link }.ifEmpty { old?.link.orEmpty() },
                 firstWrongDate = listOfNotNull(wrong.firstOrNull()?.date, old?.firstWrongDate).minOrNull() ?: last.date,

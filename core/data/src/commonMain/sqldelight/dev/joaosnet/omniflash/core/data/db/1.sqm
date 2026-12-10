@@ -1,0 +1,30 @@
+-- v0.1 -> v0.2: plano do dia, metas marcadas e rodadas.
+CREATE TABLE plan_day (
+    date TEXT NOT NULL PRIMARY KEY,
+    minimum TEXT NOT NULL,
+    full_plan TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE plan_check (
+    id TEXT NOT NULL PRIMARY KEY,
+    date TEXT NOT NULL,
+    goal TEXT NOT NULL,
+    done INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE exam_round (
+    id TEXT NOT NULL PRIMARY KEY,
+    date TEXT NOT NULL,
+    profile TEXT NOT NULL,
+    discipline TEXT NOT NULL,
+    planned INTEGER NOT NULL,
+    right_count INTEGER NOT NULL,
+    wrong_count INTEGER NOT NULL,
+    blank_count INTEGER NOT NULL,
+    elapsed_s INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+);

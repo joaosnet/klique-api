@@ -1,0 +1,33 @@
+-- Plano do dia (vem das notas no desktop e chega ao celular pela sincronização).
+-- Metas ficam uma por linha. updated_at/deleted: "último que grava vence".
+CREATE TABLE plan_day (
+    date TEXT NOT NULL PRIMARY KEY,
+    minimum TEXT NOT NULL,
+    full_plan TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+
+-- Meta marcada (ou desmarcada) num dia. id = data|modo|texto da meta.
+CREATE TABLE plan_check (
+    id TEXT NOT NULL PRIMARY KEY,
+    date TEXT NOT NULL,
+    goal TEXT NOT NULL,
+    done INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+selectDay:
+SELECT * FROM plan_day WHERE date = ? AND deleted = 0;
+
+selectAllDays:
+SELECT * FROM plan_day ORDER BY date;
+
+upsertDay:
+INSERT OR REPLACE INTO plan_day VALUES ?;
+
+selectAllChecks:
+SELECT * FROM plan_check;
+
+upsertCheck:
+INSERT OR REPLACE INTO plan_check VALUES ?;

@@ -16,3 +16,6 @@ SELECT * FROM review_log ORDER BY reviewed_at;
 
 insert:
 INSERT OR REPLACE INTO review_log VALUES ?;
+
+insertIfAbsent:
+INSERT OR IGNORE INTO review_log VALUES ?;

@@ -11,16 +11,22 @@ import java.util.Properties
 
 /**
  * Configuração local (fora do git): ~/.omniflash/config.properties
- *   gran.dir=<pasta com os gran-AAAA-MM.csv>
- * A variável de ambiente OMNIFLASH_GRAN_DIR tem prioridade.
+ *   gran.dir=<pasta com os gran-AAAA-MM.csv>          (só leitura)
+ *   sync.dir=<pasta do Google Drive só do app>         (o app grava omniflash-sync.json)
+ *   plan.note=<arquivo .md do plano diário>            (só leitura)
+ * As variáveis OMNIFLASH_GRAN_DIR, OMNIFLASH_SYNC_DIR e OMNIFLASH_PLAN_NOTE têm prioridade.
  */
 object DesktopConfig {
-    fun granDir(home: File): File? {
-        System.getenv("OMNIFLASH_GRAN_DIR")?.takeIf { it.isNotBlank() }?.let { return File(it) }
+    fun granDir(home: File): File? = value(home, "OMNIFLASH_GRAN_DIR", "gran.dir")
+    fun syncDir(home: File): File? = value(home, "OMNIFLASH_SYNC_DIR", "sync.dir")
+    fun planNote(home: File): File? = value(home, "OMNIFLASH_PLAN_NOTE", "plan.note")
+
+    private fun value(home: File, env: String, key: String): File? {
+        System.getenv(env)?.takeIf { it.isNotBlank() }?.let { return File(it) }
         val file = File(home, "config.properties")
         if (!file.isFile) return null
         val props = Properties().apply { file.reader(Charsets.UTF_8).use { load(it) } }
-        return props.getProperty("gran.dir")?.takeIf { it.isNotBlank() }?.let(::File)
+        return props.getProperty(key)?.takeIf { it.isNotBlank() }?.let(::File)
     }
 }
 

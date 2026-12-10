@@ -31,3 +31,6 @@ SELECT * FROM card WHERE id = ?;
 
 upsert:
 INSERT OR REPLACE INTO card VALUES ?;
+
+selectEverything:
+SELECT * FROM card;

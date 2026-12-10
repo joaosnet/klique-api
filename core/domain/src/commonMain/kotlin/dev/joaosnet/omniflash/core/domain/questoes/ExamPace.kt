@@ -8,13 +8,39 @@ data class ExamProfile(
     val board: String,
     val questions: Int,
     val minutes: Int,
+    /** Cebraspe: itens Certo/Errado em que um erro anula um acerto (pode deixar em branco). */
+    val wrongCancelsRight: Boolean = false,
 ) {
     val secondsPerQuestion: Double get() = minutes * 60.0 / questions
 }
 
 object ExamProfiles {
     val ALEPA = ExamProfile("ALEPA", "CETAP", questions = 50, minutes = 180)
-    val all = listOf(ALEPA)
+    val SEFAZ_AL = ExamProfile("SEFAZ-AL", "Cebraspe", questions = 160, minutes = 270, wrongCancelsRight = true)
+    val all = listOf(ALEPA, SEFAZ_AL)
+
+    fun byName(name: String): ExamProfile = all.firstOrNull { it.name == name } ?: ALEPA
+}
+
+/** Uma rodada terminada (salva no banco e sincronizada). */
+data class RoundResult(
+    val id: String,
+    val date: kotlinx.datetime.LocalDate,
+    val profileName: String,
+    val discipline: String,
+    val planned: Int,
+    val right: Int,
+    val wrong: Int,
+    val blank: Int,
+    val elapsedSeconds: Int,
+    val updatedAtMillis: Long,
+) {
+    val answered: Int get() = right + wrong + blank
+
+    /** Nota líquida: na Cebraspe, certo − errado; nas outras, só os acertos. */
+    fun score(profile: ExamProfile): Int = if (profile.wrongCancelsRight) right - wrong else right
+
+    val accuracy: Float get() = if (right + wrong == 0) 0f else right.toFloat() / (right + wrong)
 }
 
 enum class PaceStatus { ADIANTADO, NO_RITMO, ATRASADO }

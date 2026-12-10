@@ -1,0 +1,23 @@
+-- Rodadas cronometradas terminadas.
+CREATE TABLE exam_round (
+    id TEXT NOT NULL PRIMARY KEY,
+    date TEXT NOT NULL,
+    profile TEXT NOT NULL,
+    discipline TEXT NOT NULL,
+    planned INTEGER NOT NULL,
+    right_count INTEGER NOT NULL,
+    wrong_count INTEGER NOT NULL,
+    blank_count INTEGER NOT NULL,
+    elapsed_s INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+
+selectAll:
+SELECT * FROM exam_round WHERE deleted = 0 ORDER BY updated_at DESC;
+
+selectEverything:
+SELECT * FROM exam_round;
+
+upsert:
+INSERT OR REPLACE INTO exam_round VALUES ?;

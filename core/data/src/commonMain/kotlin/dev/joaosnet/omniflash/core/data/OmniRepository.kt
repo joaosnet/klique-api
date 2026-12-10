@@ -49,10 +49,10 @@ data class ImportSummary(
 /** Tudo o que o app guarda, num banco local que funciona offline. */
 class OmniRepository(
     driver: SqlDriver,
-    private val clock: Clock = Clock.System,
-    private val io: CoroutineDispatcher = Dispatchers.Default,
+    internal val clock: Clock = Clock.System,
+    internal val io: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    private val db = OmniDatabase(driver)
+    internal val db = OmniDatabase(driver)
 
     fun observeCards(): Flow<List<ErrorCard>> =
         db.cardQueries.selectAll().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
@@ -72,8 +72,12 @@ class OmniRepository(
                 .onSuccess { attempts += it.attempts; skipped += it.skippedLines }
                 .onFailure { errors += "${file.name}: ${it.message}" }
         }
-        val existing = db.cardQueries.selectAll().executeAsList().associate { it.id to it.toDomain() }
+        val rows = db.cardQueries.selectEverything().executeAsList()
+        // Card apagado pelo usuário não volta na próxima importação.
+        val deletedIds = rows.filter { it.deleted != 0L }.mapTo(HashSet()) { it.id }
+        val existing = rows.filter { it.deleted == 0L }.associate { it.id to it.toDomain() }
         val changed = ErrorCardBuilder.merge(existing, attempts, today(), clock.now().toEpochMilliseconds())
+            .filter { it.id !in deletedIds }
         db.transaction { changed.forEach { db.cardQueries.upsert(it.toRow()) } }
         ImportSummary(
             files = files.size,

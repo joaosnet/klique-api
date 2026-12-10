@@ -6,46 +6,62 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import dev.joaosnet.omniflash.core.data.CsvFile
-import dev.joaosnet.omniflash.core.data.GranCsvSource
 import dev.joaosnet.omniflash.shared.OmniFlashApp
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
-    private var pending: CompletableDeferred<List<Uri>>? = null
+class MainActivity : ComponentActivity(), DocumentPicker {
+    private var pendingMany: CompletableDeferred<List<Uri>>? = null
+    private var pendingOne: CompletableDeferred<Uri?>? = null
 
-    // Seletor do sistema: abre também o Google Drive, onde fica o CSV do Gran.
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        pending?.complete(uris)
-        pending = null
+    // Seletores do sistema: abrem também o Google Drive.
+    private val csvPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pendingMany?.complete(uris); pendingMany = null
+    }
+    private val openPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pendingOne?.complete(uri); pendingOne = null
+    }
+    private val createPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        pendingOne?.complete(uri); pendingOne = null
     }
 
-    private val source = object : GranCsvSource {
-        override val autoLoadLabel: String? = null
-
-        override suspend fun autoLoad(): List<CsvFile> = emptyList()
-
-        override suspend fun pick(): List<CsvFile> {
-            val result = CompletableDeferred<List<Uri>>()
-            pending = result
-            picker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
-            val uris = result.await()
-            return withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        CsvFile(uri.lastPathSegment ?: "gran.csv", input.readBytes().decodeToString())
-                    }
-                }
-            }
-        }
+    override suspend fun openCsvs(): List<Uri> {
+        val result = CompletableDeferred<List<Uri>>().also { pendingMany = it }
+        csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
+        return result.await()
     }
+
+    override suspend fun openDocument(): Uri? {
+        val result = CompletableDeferred<Uri?>().also { pendingOne = it }
+        openPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+        return result.await()
+    }
+
+    override suspend fun createDocument(name: String): Uri? {
+        val result = CompletableDeferred<Uri?>().also { pendingOne = it }
+        createPicker.launch(name)
+        return result.await()
+    }
+
+    private val app get() = application as OmniApp
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val repository = (application as OmniApp).repository
-        setContent { OmniFlashApp(repository, source) }
+        app.syncTarget.picker = this
+        app.granSource.picker = this
+        setContent { OmniFlashApp(app.repository, app.granSource, app.sync, app.platform) }
+    }
+
+    // Ao sair do app, manda o que mudou para o Drive.
+    override fun onStop() {
+        super.onStop()
+        if (app.sync.configured) app.scope.launch { runCatching { app.sync.syncNow() } }
+    }
+
+    override fun onDestroy() {
+        if (app.syncTarget.picker === this) app.syncTarget.picker = null
+        if (app.granSource.picker === this) app.granSource.picker = null
+        super.onDestroy()
     }
 }

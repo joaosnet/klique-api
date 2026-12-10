@@ -13,40 +13,44 @@ Cada etapa só é publicada se compilar e os testes passarem.
 - [x] Plano mínimo/cheio com metas (em memória)
 - [x] Progresso por matéria e por causa do erro
 
-## 1. Flashcards completos
-- [ ] Editar a "regra de 1 linha" e a causa do erro direto no card
-- [ ] Filtro por matéria/banca/concurso na revisão
-- [ ] Erros de simulados (além do Gran): importar `gran-historico.csv` com sessão e concurso; formulário rápido de erro manual
+## ✅ v0.2: app completo para o dia a dia (10/12/2026)
+- [x] Editar causa e "regra de 1 linha" no card; excluir card (sem voltar na reimportação)
+- [x] Filtro por matéria na revisão; anotar erro manual (simulados, livros)
+- [x] Sem "pisca" de estado vazio ao abrir
+- [x] Sincronização pelo Google Drive: um arquivo `omniflash-sync.json`, último que grava vence por registro
+- [x] Desktop: pasta do Drive configurada; Android: arquivo escolhido pelo seletor com permissão guardada
+- [x] Testes de mesclagem (convergência, edição concorrente, metas e revisões, reaplicar)
+- [x] Rodadas salvas no banco; perfis ALEPA (CETAP) e SEFAZ-AL (Cebraspe, erro anula acerto)
+- [x] Plano do dia lido da nota (somente leitura), metas salvas por dia e contando para XP e 🔥
+- [x] Aviso de versão nova (GitHub Releases) com botão para baixar
+- [x] Android relê sozinho os CSVs já escolhidos; ícone do app
+
+## 1. Flashcards
+- [ ] Filtro por banca/concurso; importar `gran-historico.csv` com sessão e concurso
 - [ ] Avaliar FSRS no lugar do SM-2 (mesma interface `Sm2.review`)
-- [ ] Mostrar estado vazio só depois de o banco carregar (hoje pisca "Importe o CSV" por um instante)
 
-## 2. Sincronização pelo Google Drive (local-first)
-- [ ] Exportar alterações para `OmniFlash-sync/<aparelho>.jsonl` (cards e revisões com `updated_at`)
-- [ ] Mesclar arquivos dos outros aparelhos: último que grava vence por registro
-- [ ] Desktop: pasta do Drive espelhada no PC. Android: pasta escolhida pelo seletor (SAF) com permissão persistente
-- [ ] Testes de mesclagem (conflito, exclusão, reaplicar o mesmo arquivo)
+## 2. Sincronização
+- [ ] Limpar registros excluídos muito antigos do arquivo de sync
+- [ ] Mostrar a hora da última sincronização
 
-## 3. Questões cronometradas de verdade
-- [ ] Salvar rodadas (matéria, banca, acertos, tempo por questão, causa do erro) no banco
-- [ ] Perfis de prova: SEFAZ-AL (Cebraspe, C/E), TCE-GO (FCC), BACEN (FGV)
+## 3. Questões
+- [ ] Perfis TCE-GO (FCC) e BACEN (FGV) quando os editais saírem
 - [ ] Erro registrado na rodada vira card na hora
 
-## 4. Plano do dia a partir das notas
-- [ ] Ler o plano diário das notas do Obsidian (somente leitura) e montar mínimo/cheio
-- [ ] Salvar o que foi feito por dia (conta para a sequência 🔥)
+## 4. Plano
 - [ ] Metas semanais e contagem regressiva das provas
 
 ## 5. Atualização do app
 - [x] Chave de assinatura local (fora do git) e build de release assinado
 - [x] Script de release (`scripts/release.ps1`): versão, tag, APK no GitHub Releases deste repo
+- [x] No app: verificar a última release e oferecer baixar (Android pede um toque para instalar)
 - [ ] MSI do Windows na release (`packageMsi`)
-- [ ] No app: verificar a última release e oferecer baixar/instalar (Android pede um toque)
 - [ ] CI no GitHub Actions: testes + build a cada push
 
 ## 6. Progresso e gamificação
 - [ ] Gráfico de acertos por dia e por matéria
 - [ ] Conquistas (primeira semana 🔥, 100 cards dominados…)
-- [ ] Ícone do app e tela de abertura
+- [ ] Tela de abertura
 
 ## Depois
 - [ ] Web (Compose/Wasm), só se sair barato

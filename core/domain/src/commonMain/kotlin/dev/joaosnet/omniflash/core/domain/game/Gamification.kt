@@ -33,16 +33,30 @@ object Gamification {
     const val XP_WRONG = 4
     const val XP_PER_LEVEL = 100
 
+    /** Cada meta do plano marcada. */
+    const val XP_GOAL = 15
+    /** Cada questão respondida numa rodada cronometrada. */
+    const val XP_ROUND_QUESTION = 2
+
     fun xpFor(correct: Boolean) = if (correct) XP_RIGHT else XP_WRONG
 
-    fun stats(events: List<ReviewEvent>, today: LocalDate): PlayerStats {
-        val xp = events.sumOf { xpFor(it.correct) }
+    /**
+     * @param extraXp XP de metas e rodadas.
+     * @param extraDays dias com estudo fora da revisão (meta marcada, rodada feita): contam para a sequência.
+     */
+    fun stats(
+        events: List<ReviewEvent>,
+        today: LocalDate,
+        extraXp: Int = 0,
+        extraDays: Set<LocalDate> = emptySet(),
+    ): PlayerStats {
+        val xp = events.sumOf { xpFor(it.correct) } + extraXp
         return PlayerStats(
             xp = xp,
             level = 1 + xp / XP_PER_LEVEL,
             xpInLevel = xp % XP_PER_LEVEL,
             xpPerLevel = XP_PER_LEVEL,
-            streakDays = streak(events.map { it.date }.toSet(), today),
+            streakDays = streak(events.map { it.date }.toSet() + extraDays, today),
             reviewsToday = events.count { it.date == today },
         )
     }

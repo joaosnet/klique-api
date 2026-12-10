@@ -10,6 +10,11 @@ Decisões tomadas por João em 09/12/2026.
 - Conflitos: **último que grava vence, por registro**. Toda tabela tem `updated_at` (epoch ms) e
   `deleted` (exclusão lógica), para que a mesclagem não ressuscite registros apagados.
 - Fontes de conteúdo (Gran CSV, notas do Obsidian) são **somente leitura**: o app nunca escreve nelas.
+- Formato: um único `omniflash-sync.json` (cards, revisões, dias do plano, metas marcadas, rodadas).
+  Cada aparelho lê o arquivo, aplica o que for mais novo (`Lww.newerRemote`), une o histórico de
+  revisões e grava de volta o retrato mesclado. Um arquivo só porque o Android, pelo seletor do
+  sistema, consegue guardar permissão para um arquivo do Drive, mas não para listar uma pasta.
+- Banco versionado por migrações do SQLDelight (`1.sqm` → versão 2: plano, metas e rodadas).
 
 ## 2. Módulos por função (Clean Architecture)
 
@@ -33,7 +38,7 @@ graph TD
 | Módulo | Conteúdo | Depende de UI? |
 | --- | --- | --- |
 | `core:domain` | Modelos, leitor do CSV do Gran, SM-2, ritmo de prova, XP/sequência | Não (Kotlin puro + kotlinx-datetime) |
-| `core:data` | Banco SQLDelight, `OmniRepository`, fontes de CSV, (futuro) sincronização | Não |
+| `core:data` | Banco SQLDelight, `OmniRepository`, sincronização, plano, rodadas, verificação de versão | Não |
 | `core:designsystem` | Tema claro/escuro, XP/🔥, barras, card de arrastar | Sim |
 | `feature:*` | Uma tela por aba | Sim |
 | `shared` | Raiz do app e barra de navegação com 4 abas | Sim |
@@ -56,10 +61,12 @@ Barra inferior com 4 abas: **Hoje** · **Revisar** · **Questões** · **Progres
 
 ## 5. Atualização
 
-- **Conteúdo:** desktop lê `gran-*.csv` da pasta configurada ao abrir; Android importa pelo seletor
-  (Google Drive). Reimportar é idempotente e preserva o progresso do SRS.
-- **App:** releases no GitHub; o app verifica a versão nova e oferece instalar (no Android, um toque
-  do usuário). APK assinado com chave local fora do git.
+- **Conteúdo:** desktop lê `gran-*.csv` e a nota do plano ao abrir; Android relê os CSVs já
+  escolhidos no seletor (permissão guardada) e recebe o plano pela sincronização. Reimportar é
+  idempotente, preserva o progresso do SRS e não ressuscita cards excluídos.
+- **App:** releases no GitHub; o app consulta a última release ao abrir e mostra um aviso com
+  botão para baixar (no Android, instalar pede um toque do usuário). APK assinado com chave local
+  fora do git.
 - **Código:** rodadas autônomas 2x por dia; só publica se compilar e os testes passarem.
 
 ## Versões

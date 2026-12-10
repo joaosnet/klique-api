@@ -1,6 +1,7 @@
 package dev.joaosnet.omniflash.feature.cards
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,11 +14,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,20 +40,31 @@ import androidx.compose.ui.unit.dp
 import dev.joaosnet.omniflash.core.data.CsvFile
 import dev.joaosnet.omniflash.core.data.GranCsvSource
 import dev.joaosnet.omniflash.core.data.OmniRepository
+import dev.joaosnet.omniflash.core.data.addManualCard
+import dev.joaosnet.omniflash.core.data.deleteCard
+import dev.joaosnet.omniflash.core.data.editCard
 import dev.joaosnet.omniflash.core.designsystem.OmniColors
 import dev.joaosnet.omniflash.core.designsystem.SectionTitle
 import dev.joaosnet.omniflash.core.designsystem.SwipeCard
+import dev.joaosnet.omniflash.core.domain.game.Gamification
 import dev.joaosnet.omniflash.core.domain.model.ErrorCard
 import kotlinx.coroutines.launch
 
 /** Aba Revisar: importa o CSV do Gran, mostra os cards vencidos para arrastar e a lista de todos os erros. */
 @Composable
 fun CardsScreen(repository: OmniRepository, source: GranCsvSource, modifier: Modifier = Modifier) {
-    val cards by remember { repository.observeCards() }.collectAsState(initial = emptyList())
+    // null = banco ainda carregando (evita piscar "Importe o CSV" ao abrir).
+    val loaded by remember { repository.observeCards() }.collectAsState(initial = null)
+    val all = loaded.orEmpty()
     val scope = rememberCoroutineScope()
     val today = remember { repository.today() }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<ErrorCard?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    val disciplines = remember(all) { all.groupingBy { it.discipline }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    val cards = if (filter == null) all else all.filter { it.discipline == filter }
     val due = cards.filter { it.isDue(today) }
 
     fun runImport(read: suspend () -> List<CsvFile>) {
@@ -69,42 +85,74 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, modifier: Mod
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 Button(onClick = { runImport { source.pick() } }, enabled = !busy) { Text("Importar CSV do Gran") }
                 source.autoLoadLabel?.let {
-                    OutlinedButton(onClick = { runImport { source.autoLoad() } }, enabled = !busy) { Text("Reler pasta") }
+                    OutlinedButton(onClick = { runImport { source.autoLoad() } }, enabled = !busy) { Text("Reler") }
                 }
+                OutlinedButton(onClick = { adding = true }) { Text("+ Anotar erro") }
             }
             source.autoLoadLabel?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+            if (disciplines.size > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                ) {
+                    FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Todas") })
+                    disciplines.forEach { d ->
+                        FilterChip(selected = filter == d, onClick = { filter = if (filter == d) null else d }, label = { Text(d) })
+                    }
+                }
+            }
         }
 
         item {
             SectionTitle(if (due.isEmpty()) "Revisão de hoje" else "Revisão de hoje · ${due.size} card(s)")
             val current = due.firstOrNull()
-            if (current == null) {
-                Text(
-                    if (cards.isEmpty()) "Importe o CSV do Gran para transformar seus erros em cards."
+            when {
+                loaded == null -> Text("Carregando…", style = MaterialTheme.typography.bodyLarge)
+                current == null -> Text(
+                    if (all.isEmpty()) "Importe o CSV do Gran ou anote um erro para transformar seus erros em cards."
                     else "Tudo revisado por hoje 🎉 Volte amanhã para manter a sequência 🔥",
                     style = MaterialTheme.typography.bodyLarge,
                 )
-            } else {
-                key(current.id) {
+                else -> key(current.id) {
                     ReviewDeck(
                         card = current,
                         onAnswer = { correct -> scope.launch { repository.review(current.id, correct) } },
+                        onEdit = { editing = current },
                     )
                 }
             }
         }
 
         item { SectionTitle("Todos os erros (${cards.size})") }
-        items(cards, key = { it.id }) { card -> ErrorRow(card, isDue = card.isDue(today)) }
+        items(cards, key = { it.id }) { card -> ErrorRow(card, isDue = card.isDue(today), onClick = { editing = card }) }
+    }
+
+    editing?.let { card ->
+        EditCardDialog(
+            card = card,
+            onDismiss = { editing = null },
+            onSave = { cause, rule -> scope.launch { repository.editCard(card.id, cause, rule) }; editing = null },
+            onDelete = { scope.launch { repository.deleteCard(card.id) }; editing = null },
+        )
+    }
+    if (adding) {
+        AddErrorDialog(
+            onDismiss = { adding = false },
+            onSave = { d, s, b, c, r, l ->
+                scope.launch { repository.addManualCard(d, s, b, c, r, l) }
+                message = "Erro anotado: já está na revisão de hoje."
+                adding = false
+            },
+        )
     }
 }
 
 @Composable
-private fun ReviewDeck(card: ErrorCard, onAnswer: (Boolean) -> Unit) {
+private fun ReviewDeck(card: ErrorCard, onAnswer: (Boolean) -> Unit, onEdit: () -> Unit) {
     var revealed by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column {
@@ -125,8 +173,9 @@ private fun ReviewDeck(card: ErrorCard, onAnswer: (Boolean) -> Unit) {
                 if (revealed) {
                     Text("Causa do erro: ${card.cause.ifEmpty { "não anotada" }}", style = MaterialTheme.typography.bodyLarge)
                     Text("Regra: ${card.rule.ifEmpty { "ainda sem regra de 1 linha" }}", style = MaterialTheme.typography.bodyLarge)
-                    if (card.link.isNotEmpty()) {
-                        TextButton(onClick = { uri.openUri(card.link) }) { Text("Abrir a questão no Gran") }
+                    Row {
+                        if (card.link.isNotEmpty()) TextButton(onClick = { uri.openUri(card.link) }) { Text("Abrir a questão") }
+                        TextButton(onClick = onEdit) { Text(if (card.rule.isEmpty()) "Escrever a regra" else "Editar") }
                     }
                 } else {
                     Text("Toque para ver a causa e a regra · arraste ← errei / acertei →", style = MaterialTheme.typography.labelMedium)
@@ -139,25 +188,26 @@ private fun ReviewDeck(card: ErrorCard, onAnswer: (Boolean) -> Unit) {
                 onClick = { onAnswer(false) },
                 colors = ButtonDefaults.buttonColors(containerColor = OmniColors.Wrong),
                 modifier = Modifier.weight(1f),
-            ) { Text("✗ Errei  +4 XP") }
+            ) { Text("✗ Errei  +${Gamification.XP_WRONG} XP") }
             Button(
                 onClick = { onAnswer(true) },
                 colors = ButtonDefaults.buttonColors(containerColor = OmniColors.Right),
                 modifier = Modifier.weight(1f),
-            ) { Text("✓ Acertei  +10 XP") }
+            ) { Text("✓ Acertei  +${Gamification.XP_RIGHT} XP") }
         }
     }
 }
 
 @Composable
-private fun ErrorRow(card: ErrorCard, isDue: Boolean) {
-    Card(Modifier.fillMaxWidth()) {
+private fun ErrorRow(card: ErrorCard, isDue: Boolean, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(12.dp)) {
             Row {
                 Text(card.discipline, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                 Text(if (isDue) "para hoje" else "próxima: ${card.srs.dueDate}", style = MaterialTheme.typography.labelSmall)
             }
             Text(card.subject.ifEmpty { "Questão ${card.questionId}" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            if (card.rule.isNotEmpty()) Text("📌 ${card.rule}", style = MaterialTheme.typography.bodyMedium)
             val details = listOfNotNull(
                 card.board.ifEmpty { null },
                 card.cause.ifEmpty { null },
@@ -166,4 +216,59 @@ private fun ErrorRow(card: ErrorCard, isDue: Boolean) {
             Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+@Composable
+private fun EditCardDialog(card: ErrorCard, onDismiss: () -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit) {
+    var cause by remember { mutableStateOf(card.cause) }
+    var rule by remember { mutableStateOf(card.rule) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(card.subject.ifEmpty { card.discipline }) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(cause, { cause = it }, label = { Text("Causa do erro") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(rule, { rule = it }, label = { Text("Regra de 1 linha") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                TextButton(onClick = { if (confirmDelete) onDelete() else confirmDelete = true }) {
+                    Text(if (confirmDelete) "Toque de novo para apagar o card" else "Apagar card", color = OmniColors.Wrong)
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(cause, rule) }) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun AddErrorDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
+    var discipline by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("") }
+    var board by remember { mutableStateOf("") }
+    var cause by remember { mutableStateOf("") }
+    var rule by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Anotar erro") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(discipline, { discipline = it }, label = { Text("Matéria *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(subject, { subject = it }, label = { Text("Assunto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(board, { board = it }, label = { Text("Banca") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("Lacuna teórica", "Falta de atenção", "Pegadinha da banca", "Tempo").forEach { c ->
+                        FilterChip(selected = cause == c, onClick = { cause = c }, label = { Text(c) })
+                    }
+                }
+                OutlinedTextField(cause, { cause = it }, label = { Text("Causa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(rule, { rule = it }, label = { Text("Regra de 1 linha") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(link, { link = it }, label = { Text("Link (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(discipline, subject, board, cause, rule, link) }, enabled = discipline.isNotBlank()) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }

@@ -4,16 +4,29 @@ App pessoal de estudo para concursos, para Android e Windows (Compose Multiplatf
 Reescrita do zero do OmniFlash antigo (Python/FastAPI + React), que está preservado na tag
 [`legacy-python-react`](../../tree/legacy-python-react).
 
-## O que faz hoje (v0.1)
+## O que faz hoje (v0.2)
 
 | Aba | Função |
 | --- | --- |
-| ☀️ Hoje | Plano mínimo (~2 h) ou cheio (5–6 h) com metas marcáveis |
-| 🃏 Revisar | Importa o CSV do Gran; cada questão errada vira um card revisado com SM-2 (arraste ← errei / acertei →) |
-| ⏱️ Questões | Cronômetro de rodada no ritmo da prova (ex.: ALEPA, 50 questões em 3 h = 3:36 por questão) |
-| 📈 Progresso | Domínio por matéria e causas de erro mais comuns |
+| ☀️ Hoje | Plano do dia lido da nota do plano diário (mínimo ~2 h ou cheio 5–6 h), metas marcáveis e prévia de amanhã |
+| 🃏 Revisar | Cada questão errada do Gran vira um card com SM-2 (arraste ← errei / acertei →); filtro por matéria; anotar erro à mão; editar causa e "regra de 1 linha"; excluir |
+| ⏱️ Questões | Rodada cronometrada no ritmo da prova (ALEPA/CETAP e SEFAZ-AL/Cebraspe, onde um erro anula um acerto); rodadas ficam salvas |
+| 📈 Progresso | Domínio por matéria, causas dos erros, sincronização e versão do app |
 
-Gamificação: XP, nível, sequência de dias 🔥. Tema claro e escuro.
+Gamificação: XP (revisões, metas do plano e questões das rodadas), nível, sequência de dias 🔥.
+Tema claro e escuro. Aviso de versão nova no topo, com botão para baixar.
+
+## Sincronizar celular e PC (Google Drive)
+
+Os dois aparelhos leem e gravam um único arquivo, `omniflash-sync.json`, numa pasta do Drive só do
+app (ex.: `Meu Drive/OmniFlash-sync`). Em conflito, vale a alteração mais recente de cada registro.
+
+1. **PC:** em `~/.omniflash/config.properties`, aponte `sync.dir` para a pasta (veja abaixo). Ao abrir,
+   o app cria o arquivo; ele sincroniza ao abrir, 20 s depois de cada mudança e ao fechar.
+2. **Celular:** aba **Progresso** → **Escolher arquivo** → Google Drive → `OmniFlash-sync` →
+   `omniflash-sync.json`. Depois disso, sincroniza sozinho (ao abrir, após mudanças e ao sair).
+
+O plano do dia chega ao celular por esse arquivo: o PC lê a nota e o celular recebe os dias.
 
 ## Instalar no celular
 
@@ -38,15 +51,20 @@ Requisitos: JDK 21+ e Android SDK com a plataforma `android-37.1`.
 ./gradlew :core:domain:desktopTest :core:data:desktopTest   # testes das regras e do banco
 ```
 
-No desktop, a pasta dos CSVs do Gran é lida sozinha ao abrir. Configure fora do git em
-`~/.omniflash/config.properties`:
+No desktop, configure fora do git em `~/.omniflash/config.properties`:
 
 ```properties
-gran.dir=C:/caminho/para/a/pasta/do/Gran
+gran.dir=C:/caminho/para/a/pasta/do/Gran        # CSVs gran-*.csv, lidos ao abrir (só leitura)
+sync.dir=C:/caminho/para/Meu Drive/OmniFlash-sync
+plan.note=C:/caminho/para/Plano_Diario.md       # nota do plano diário (só leitura)
 ```
 
-(ou a variável de ambiente `OMNIFLASH_GRAN_DIR`). No Android, use **Importar CSV do Gran** e escolha o
-arquivo no Google Drive.
+(ou as variáveis `OMNIFLASH_GRAN_DIR`, `OMNIFLASH_SYNC_DIR` e `OMNIFLASH_PLAN_NOTE`). No Android, use
+**Importar CSV do Gran** e escolha os arquivos no Google Drive: o app guarda a permissão e relê esses
+arquivos sozinho a cada abertura.
+
+A nota do plano usa uma tabela com uma linha por dia:
+`| **Qui 10/12** | metas do mínimo | metas do cheio |`, metas separadas por ` · ` ou `<br>`.
 
 ## Privacidade
 

@@ -21,7 +21,11 @@ import dev.joaosnet.omniflash.core.domain.game.Gamification
 
 /** Aba Progresso: domínio por matéria e causas de erro mais comuns. */
 @Composable
-fun ProgressoScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
+fun ProgressoScreen(
+    repository: OmniRepository,
+    modifier: Modifier = Modifier,
+    footer: @Composable () -> Unit = {},
+) {
     val cards by remember { repository.observeCards() }.collectAsState(initial = emptyList())
     val events by remember { repository.observeReviewEvents() }.collectAsState(initial = emptyList())
     val today = remember { repository.today() }
@@ -42,5 +46,6 @@ fun ProgressoScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
         items(causes, key = { it.key }) { (cause, count) ->
             LabeledProgress(cause, count.toFloat() / cards.size.coerceAtLeast(1), "$count", color = OmniColors.Wrong)
         }
+        item { footer() }
     }
 }

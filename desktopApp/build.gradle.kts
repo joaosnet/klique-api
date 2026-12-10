@@ -20,7 +20,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "OmniFlash"
-            packageVersion = "0.1.0"
+            packageVersion = "0.2.0"
         }
     }
 }

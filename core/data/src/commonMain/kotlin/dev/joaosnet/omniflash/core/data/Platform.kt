@@ -1,0 +1,40 @@
+package dev.joaosnet.omniflash.core.data
+
+/**
+ * Arquivo de sincronização numa pasta do Google Drive que é só do app.
+ * Desktop: pasta do Drive espelhada no PC. Android: arquivo escolhido pelo seletor do sistema.
+ */
+interface SyncTarget {
+    /** Onde está o arquivo (para mostrar na tela). Nulo se ainda não foi configurado. */
+    val label: String?
+
+    /** Texto do arquivo, ou nulo se ele ainda não existe. */
+    suspend fun read(): String?
+
+    suspend fun write(text: String)
+
+    /** Android: abre o seletor para criar ou escolher o arquivo. Desktop: não faz nada. */
+    suspend fun configure(createNew: Boolean): Boolean = false
+    val canConfigure: Boolean get() = false
+}
+
+/** Nota do plano diário (somente leitura). Só existe onde há acesso às notas (desktop). */
+fun interface PlanNoteSource {
+    suspend fun read(): String?
+}
+
+/** Coisas de cada plataforma que a tela precisa. */
+interface AppPlatform {
+    val versionName: String
+    /** Nome curto deste aparelho, vai no arquivo de sync. */
+    val deviceName: String
+    fun openUrl(url: String)
+    /** GET simples (para ver a última versão no GitHub). */
+    suspend fun httpGet(url: String): String
+}
+
+object NoSync : SyncTarget {
+    override val label: String? = null
+    override suspend fun read(): String? = null
+    override suspend fun write(text: String) = Unit
+}
