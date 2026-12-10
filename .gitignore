@@ -1,0 +1,22 @@
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Segredos e dados pessoais: NUNCA versionar
+_legacy_local/
+.env
+.env.*
+*.jks
+*.keystore
+signing.properties
+*.db
+*.db-journal
+*.csv

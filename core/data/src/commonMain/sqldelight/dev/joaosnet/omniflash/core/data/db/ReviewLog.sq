@@ -1,0 +1,18 @@
+-- Histórico de revisões (XP, sequência de dias e gráficos).
+CREATE TABLE review_log (
+    id TEXT NOT NULL PRIMARY KEY,
+    card_id TEXT NOT NULL,
+    review_date TEXT NOT NULL,
+    reviewed_at INTEGER NOT NULL,
+    quality INTEGER NOT NULL,
+    correct INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX review_log_date ON review_log(review_date);
+
+selectAll:
+SELECT * FROM review_log ORDER BY reviewed_at;
+
+insert:
+INSERT OR REPLACE INTO review_log VALUES ?;
