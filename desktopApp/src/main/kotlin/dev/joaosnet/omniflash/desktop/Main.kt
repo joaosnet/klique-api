@@ -53,6 +53,7 @@ fun main() {
             if (sync.configured) runBlocking { withTimeoutOrNull(10_000) { runCatching { sync.syncNow() } } }
             exitApplication()
         }
+        DesktopPlatform.onQuit = close
         Window(
             onCloseRequest = close,
             title = "OmniFlash",

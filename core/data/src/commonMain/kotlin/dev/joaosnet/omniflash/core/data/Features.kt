@@ -143,6 +143,8 @@ object Settings {
     const val SOUND = "local.sound"
     /** Banca/concurso em foco na aba Revisar (vazio = todas). Sincroniza: o foco vale no PC e no celular. */
     const val CARD_BOARD = "cards.board"
+    /** Versão que João mandou deixar para depois: o aviso some até sair uma mais nova. Só deste aparelho. */
+    const val UPDATE_SKIPPED = "local.update.skipped"
     const val LOCAL_PREFIX = "local."
 }
 

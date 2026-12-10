@@ -161,6 +161,8 @@ fun OmniFlashApp(
         val settings by remember { repository.observeSettings() }.collectAsState(initial = emptyMap())
         val soundOn = settings[Settings.SOUND] != "0"
         var update by remember { mutableStateOf<AppUpdate?>(null) }
+        var updating by remember { mutableStateOf(false) }
+        val appScope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
         val confetti = remember { mutableIntStateOf(0) }
         val sound by rememberUpdatedState(soundOn)
@@ -239,9 +241,27 @@ fun OmniFlashApp(
                                 onTab = { tab = it },
                                 game = game,
                                 repository = repository,
-                                update = update,
-                                onUpdateOpen = { update?.let { platform.openUrl(it.downloadUrl) } },
-                                onUpdateDismiss = { update = null },
+                                update = update?.takeIf { it.version != settings[Settings.UPDATE_SKIPPED] },
+                                updateLabel = when {
+                                    updating -> "Baixando…"
+                                    platform.canSelfUpdate -> "Atualizar"
+                                    else -> "Baixar"
+                                },
+                                onUpdateOpen = {
+                                    val up = update
+                                    if (up != null && !updating) appScope.launch {
+                                        updating = true
+                                        val ready = platform.canSelfUpdate && runCatching { platform.installUpdate(up) }.getOrDefault(false)
+                                        updating = false
+                                        if (ready) {
+                                            platform.quit()
+                                        } else {
+                                            if (platform.canSelfUpdate) snackbar.showSnackbar("Não consegui atualizar sozinho: abrindo o download.")
+                                            platform.openUrl(up.downloadUrl)
+                                        }
+                                    }
+                                },
+                                onUpdateDismiss = { update?.let { up -> appScope.launch { repository.setSetting(Settings.UPDATE_SKIPPED, up.version) } } },
                                 snackbar = snackbar,
                             ) {
                                 when (tab) {
@@ -317,6 +337,7 @@ private fun MainLayout(
     game: GameState?,
     repository: OmniRepository,
     update: AppUpdate?,
+    updateLabel: String,
     onUpdateOpen: () -> Unit,
     onUpdateDismiss: () -> Unit,
     snackbar: SnackbarHostState,
@@ -332,7 +353,7 @@ private fun MainLayout(
                 topBar = {
                     Column {
                         XpHeader(stats)
-                        update?.let { UpdateBanner(it, onUpdateOpen, onUpdateDismiss) }
+                        update?.let { UpdateBanner(it, updateLabel, onUpdateOpen, onUpdateDismiss) }
                     }
                 },
                 bottomBar = {
@@ -373,7 +394,7 @@ private fun MainLayout(
                     VerticalDivider()
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         XpHeader(stats)
-                        update?.let { UpdateBanner(it, onUpdateOpen, onUpdateDismiss) }
+                        update?.let { UpdateBanner(it, updateLabel, onUpdateOpen, onUpdateDismiss) }
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                             Box(Modifier.widthIn(max = 980.dp).fillMaxSize()) { content() }
                             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
@@ -427,11 +448,11 @@ private fun PlayerPanel(game: GameState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun UpdateBanner(update: AppUpdate, onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun UpdateBanner(update: AppUpdate, label: String, onOpen: () -> Unit, onDismiss: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Nova versão ${update.version} 🎁", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = onOpen) { Text("Baixar") }
+            TextButton(onClick = onOpen) { Text(label) }
             TextButton(onClick = onDismiss) { Text("Depois") }
         }
     }
@@ -513,9 +534,10 @@ private fun SettingsSection(
             launchBusy {
                 val result = runCatching { checkForUpdate(platform) }
                 updateMsg = result.fold(
-                    onSuccess = { up -> up?.let { "Nova versão ${it.version}: toque em Baixar no topo." } ?: "Você já está na última versão. ✅" },
+                    onSuccess = { up -> up?.let { "Nova versão ${it.version}: use o aviso no topo." } ?: "Você já está na última versão. ✅" },
                     onFailure = { "Não consegui falar com o GitHub agora." },
                 )
+                result.getOrNull()?.let { repository.setSetting(Settings.UPDATE_SKIPPED, "") }
                 onUpdate(result.getOrNull())
             }
         }, enabled = !busy) { Text("Procurar atualização") }

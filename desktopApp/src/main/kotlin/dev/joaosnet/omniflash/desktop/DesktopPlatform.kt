@@ -1,6 +1,7 @@
 package dev.joaosnet.omniflash.desktop
 
 import dev.joaosnet.omniflash.core.data.AppPlatform
+import dev.joaosnet.omniflash.core.data.AppUpdate
 import dev.joaosnet.omniflash.core.data.PlanNoteSource
 import dev.joaosnet.omniflash.core.data.SyncTarget
 import dev.joaosnet.omniflash.core.domain.game.Sfx
@@ -17,7 +18,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-const val DESKTOP_VERSION = "0.4.2"
+const val DESKTOP_VERSION = "0.4.3"
 
 /** Arquivo omniflash-sync.json numa pasta do Google Drive espelhada no PC (pasta só do app). */
 class DesktopSyncTarget(private val dir: File?) : SyncTarget {
@@ -82,6 +83,67 @@ object DesktopPlatform : AppPlatform {
                 line.close()
             }
         }
+    }
+
+    /** Fecha a janela pelo caminho normal (salva a janela e sincroniza). O Main liga isto. */
+    var onQuit: () -> Unit = {}
+
+    /** Pasta do app instalado (a do OmniFlash.exe). Nulo quando roda pelo Gradle. */
+    private val installDir: File? get() {
+        val exe = System.getProperty("jpackage.app-path") ?: ProcessHandle.current().info().command().orElse(null)
+        return exe?.let { File(it).absoluteFile.parentFile }
+            ?.takeIf { File(it, "OmniFlash.exe").isFile && File(it, "app").isDirectory && File(it, "runtime").isDirectory }
+    }
+
+    override val canSelfUpdate: Boolean get() = installDir != null
+
+    override fun quit() = onQuit()
+
+    /**
+     * Baixa o zip da release, extrai numa pasta temporária e deixa um script curto do PowerShell esperando
+     * o app fechar para copiar por cima e abrir de novo. Os dados (~/.omniflash) não são tocados.
+     */
+    override suspend fun installUpdate(update: AppUpdate): Boolean = withContext(Dispatchers.IO) {
+        val target = installDir ?: return@withContext false
+        if (!update.downloadUrl.endsWith(updateAssetSuffix)) return@withContext false
+        val work = File(System.getProperty("java.io.tmpdir"), "omniflash-update")
+        work.deleteRecursively()
+        work.mkdirs()
+        val zip = File(work, "OmniFlash.zip")
+        download(update.downloadUrl, zip)
+        val staged = File(work, "new")
+        UpdateZip.extract(zip, staged)
+        val root = UpdateZip.appRoot(staged) ?: return@withContext false
+        val script = File(work, "update.ps1")
+        script.writeText(UpdateZip.script(root, target, work), Charsets.UTF_8)
+        ProcessBuilder(
+            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script.absolutePath,
+        ).redirectErrorStream(true).redirectOutput(File(work, "update.log")).start()
+        true
+    }
+
+    private fun download(url: String, to: File) {
+        var current = url
+        repeat(5) {
+            val conn = URI(current).toURL().openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 60_000
+            conn.setRequestProperty("User-Agent", "OmniFlash")
+            try {
+                when (conn.responseCode) {
+                    in 300..399 -> current = conn.getHeaderField("Location") ?: error("redirecionamento sem destino")
+                    in 200..299 -> {
+                        conn.inputStream.use { input -> to.outputStream().use { input.copyTo(it) } }
+                        return
+                    }
+                    else -> error("HTTP ${conn.responseCode}")
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        error("redirecionamentos demais")
     }
 
     override fun openUrl(url: String) {

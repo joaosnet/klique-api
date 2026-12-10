@@ -37,6 +37,12 @@ interface AppPlatform {
     val updateAssetSuffix: String get() = ".apk"
     /** Toca um som curto do jogo (sem bloquear). */
     fun play(sfx: Sfx) {}
+    /** Sabe instalar a versão nova sozinho (Windows). No Android o botão só baixa o APK. */
+    val canSelfUpdate: Boolean get() = false
+    /** Baixa e prepara a troca; devolve true se o app deve fechar para terminar ([quit]). */
+    suspend fun installUpdate(update: AppUpdate): Boolean = false
+    /** Fecha o app do jeito normal (sincroniza antes). */
+    fun quit() {}
 }
 
 object NoSync : SyncTarget {
