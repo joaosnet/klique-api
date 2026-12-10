@@ -15,6 +15,19 @@ Reescrita do zero do OmniFlash antigo (Python/FastAPI + React), que está preser
 
 Gamificação: XP, nível, sequência de dias 🔥. Tema claro e escuro.
 
+## Instalar no celular
+
+1. No celular, abra as [Releases](../../releases/latest) e baixe `OmniFlash-<versão>.apk`.
+2. Toque no arquivo baixado. Na primeira vez, o Android pede para permitir instalar apps dessa
+   origem (navegador ou app de arquivos): permita e volte.
+3. Versões novas instalam por cima da antiga sem perder os dados (mesma chave de assinatura).
+
+## Publicar uma versão
+
+Suba `versionCode` e `versionName` em `androidApp/build.gradle.kts`, faça commit e push, e rode
+`pwsh scripts/release.ps1`. O script só publica se os testes passarem e o APK estiver assinado com a
+chave local (`~/.omniflash/signing/signing.properties`, fora do git).
+
 ## Rodar
 
 Requisitos: JDK 21+ e Android SDK com a plataforma `android-37.1`.

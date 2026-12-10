@@ -37,8 +37,9 @@ Cada etapa só é publicada se compilar e os testes passarem.
 - [ ] Metas semanais e contagem regressiva das provas
 
 ## 5. Atualização do app
-- [ ] Chave de assinatura local (fora do git) e build de release assinado
-- [ ] Script de release: versão, tag, APK + MSI no GitHub Releases
+- [x] Chave de assinatura local (fora do git) e build de release assinado
+- [x] Script de release (`scripts/release.ps1`): versão, tag, APK no GitHub Releases deste repo
+- [ ] MSI do Windows na release (`packageMsi`)
 - [ ] No app: verificar a última release e oferecer baixar/instalar (Android pede um toque)
 - [ ] CI no GitHub Actions: testes + build a cada push
 

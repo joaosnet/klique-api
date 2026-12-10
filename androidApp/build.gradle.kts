@@ -1,8 +1,19 @@
 // Casca Android: só cria o banco, a fonte de CSV e chama a raiz do app (módulo :shared).
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
 }
+
+// Chave de assinatura de release: fica FORA do git.
+// Ordem: variável OMNIFLASH_SIGNING (caminho do .properties) ou ~/.omniflash/signing/signing.properties.
+// Sem o arquivo, o release sai sem assinatura (útil para CI só compilar).
+val signingFile = (System.getenv("OMNIFLASH_SIGNING")
+    ?.let { file(it) }
+    ?: file("${System.getProperty("user.home")}/.omniflash/signing/signing.properties"))
+    .takeIf { it.isFile }
+val signingProps = Properties().apply { signingFile?.inputStream()?.use { load(it) } }
 
 android {
     namespace = "dev.joaosnet.omniflash"
@@ -15,6 +26,24 @@ android {
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        if (signingFile != null) {
+            create("release") {
+                storeFile = file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (signingFile != null) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     buildFeatures {
