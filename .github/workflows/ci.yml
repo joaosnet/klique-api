@@ -20,17 +20,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Plataforma Android 37.1 (Compose 1.13 compila contra ela)
-        run: yes | sdkmanager "platforms;android-37.1" > /dev/null
+      # O runner já traz o Android SDK; só falta a plataforma 37.1 (Compose 1.13 compila contra ela).
+      - name: Plataforma Android 37.1
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-37.1" > /dev/null
 
       - uses: gradle/actions/setup-gradle@v4
 
