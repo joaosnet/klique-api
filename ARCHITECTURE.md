@@ -55,9 +55,18 @@ XP por revisão (acerto +10, erro +4: aparecer já conta), nível a cada 100 XP,
 barras de progresso por matéria e cards de arrastar (← errei / acertei →). Objetivo: facilitar o
 começo nos dias de pouca energia. Tema claro e escuro seguem o sistema.
 
+Camada de jogo (`core/domain/game/Game.kt`, calculada a partir dos dados, sem tabela própria):
+missões do dia e baú, combo, escudo da sequência, títulos, jornada até a prova (`exam.date`),
+chefões nas rodadas de 20+ questões (vence com ≥ 60%), heróis por matéria (150 XP por nível; chefão
+perdido tira 40 XP só do herói), patentes, medalhas e conquistas. Sons sintetizados em código
+(`Sfx.kt`), sem arquivos de áudio; `local.sound` desliga e não sincroniza.
+
 ## 4. Navegação
 
-Barra inferior com 4 abas: **Hoje** · **Revisar** · **Questões** · **Progresso**.
+4 abas: **Hoje** · **Revisar** · **Questões** · **Progresso**. Barra inferior em telas estreitas;
+menu lateral em telas largas (≥ 840 dp) e painel do jogador a partir de 1080 dp. No Windows a
+janela não tem moldura do sistema: barra de título própria (`GameWindow.kt`), atalhos de teclado e
+tamanho/posição salvos em `~/.omniflash/window.properties`.
 
 ## 5. Atualização
 

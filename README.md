@@ -4,17 +4,22 @@ App pessoal de estudo para concursos, para Android e Windows (Compose Multiplatf
 Reescrita do zero do OmniFlash antigo (Python/FastAPI + React), que está preservado na tag
 [`legacy-python-react`](../../tree/legacy-python-react).
 
-## O que faz hoje (v0.2)
+## O que faz hoje (v0.3)
 
 | Aba | Função |
 | --- | --- |
 | ☀️ Hoje | Plano do dia lido da nota do plano diário (mínimo ~2 h ou cheio 5–6 h), metas marcáveis e prévia de amanhã |
-| 🃏 Revisar | Cada questão errada do Gran vira um card com SM-2 (arraste ← errei / acertei →); filtro por matéria; anotar erro à mão; editar causa e "regra de 1 linha"; excluir |
-| ⏱️ Questões | Rodada cronometrada no ritmo da prova (ALEPA/CETAP e SEFAZ-AL/Cebraspe, onde um erro anula um acerto); rodadas ficam salvas |
-| 📈 Progresso | Domínio por matéria, causas dos erros, sincronização e versão do app |
+| 🃏 Revisar | Cada questão errada do Gran vira um card com SM-2 (arraste ← errei / acertei →); combo de acertos; filtro por matéria; anotar erro à mão; editar causa e "regra de 1 linha"; excluir |
+| ⏱️ Questões | Rodada cronometrada no ritmo da prova (ALEPA/CETAP e SEFAZ-AL/Cebraspe, onde um erro anula um acerto); com 20+ questões vira chefão; medalha por rodada |
+| 📈 Progresso | Heróis por matéria, patentes, medalhas, conquistas, causas dos erros, som, data da prova, sincronização e versão |
 
-Gamificação: XP (revisões, metas do plano e questões das rodadas), nível, sequência de dias 🔥.
-Tema claro e escuro. Aviso de versão nova no topo, com botão para baixar.
+Jogo: XP, nível com título, sequência de dias 🔥 com escudo (a cada 7 dias de estudo, até 2),
+missões do dia com baú (+30 XP), combo (+10 XP a cada 5 acertos seguidos), jornada até a prova,
+um herói por matéria (perde XP só ao perder um chefão; o nível geral nunca cai) e 15 conquistas.
+Sons curtos, desligáveis em Progresso → Jogo.
+
+No Windows: janela escura de jogo com barra própria, menu lateral, painel do jogador em telas
+largas e atalhos (Ctrl+1..4 trocam de aba; Espaço vira o card; ← errei; → acertei).
 
 ## Sincronizar celular e PC (Google Drive)
 
@@ -35,11 +40,20 @@ O plano do dia chega ao celular por esse arquivo: o PC lê a nota e o celular re
    origem (navegador ou app de arquivos): permita e volte.
 3. Versões novas instalam por cima da antiga sem perder os dados (mesma chave de assinatura).
 
+## Instalar no Windows (sem instalador)
+
+- **Pela release:** baixe `OmniFlash-<versão>-windows.zip`, extraia e abra `OmniFlash\OmniFlash.exe`.
+- **Pelo código:** `pwsh scripts/install-desktop.ps1` compila, copia para
+  `%LOCALAPPDATA%\Programs\OmniFlash` e cria o atalho na área de trabalho e no menu Iniciar.
+
+Os dados ficam em `%USERPROFILE%\.omniflash` e continuam ao trocar de versão.
+
 ## Publicar uma versão
 
-Suba `versionCode` e `versionName` em `androidApp/build.gradle.kts`, faça commit e push, e rode
+Suba `versionCode` e `versionName` em `androidApp/build.gradle.kts` (e `packageVersion` em
+`desktopApp/build.gradle.kts`), faça commit e push, e rode
 `pwsh scripts/release.ps1`. O script só publica se os testes passarem e o APK estiver assinado com a
-chave local (`~/.omniflash/signing/signing.properties`, fora do git).
+chave local (`~/.omniflash/signing/signing.properties`, fora do git). Publica o APK e o zip do Windows.
 
 ## Rodar
 

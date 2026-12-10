@@ -35,7 +35,7 @@ fun XpHeader(stats: PlayerStats, modifier: Modifier = Modifier) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Nível ${stats.level}",
+                    "Nível ${stats.level} · ${stats.title}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -54,6 +54,7 @@ fun XpHeader(stats: PlayerStats, modifier: Modifier = Modifier) {
                 )
             }
             StatChip("🔥", "${stats.streakDays}", OmniColors.Fire)
+            if (stats.shields > 0) StatChip("🛡️", "${stats.shields}", OmniColors.Shield)
             StatChip("⭐", "${stats.xp}", OmniColors.Xp)
         }
     }

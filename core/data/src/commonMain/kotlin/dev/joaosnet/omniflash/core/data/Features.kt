@@ -3,12 +3,18 @@ package dev.joaosnet.omniflash.core.data
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
+import dev.joaosnet.omniflash.core.data.db.App_setting
+import dev.joaosnet.omniflash.core.data.db.Card
 import dev.joaosnet.omniflash.core.data.db.Exam_round
 import dev.joaosnet.omniflash.core.data.db.Plan_check
 import dev.joaosnet.omniflash.core.data.db.Plan_day
-import dev.joaosnet.omniflash.core.domain.game.Gamification
+import dev.joaosnet.omniflash.core.data.db.Review_log
+import dev.joaosnet.omniflash.core.domain.game.GameEngine
+import dev.joaosnet.omniflash.core.domain.game.GameInput
+import dev.joaosnet.omniflash.core.domain.game.GameReview
+import dev.joaosnet.omniflash.core.domain.game.GameState
+import dev.joaosnet.omniflash.core.domain.game.GoalCheck
 import dev.joaosnet.omniflash.core.domain.game.PlayerStats
-import dev.joaosnet.omniflash.core.domain.game.ReviewEvent
 import dev.joaosnet.omniflash.core.domain.model.ErrorCard
 import dev.joaosnet.omniflash.core.domain.model.SrsState
 import dev.joaosnet.omniflash.core.domain.plan.PlanDay
@@ -17,6 +23,7 @@ import dev.joaosnet.omniflash.core.domain.questoes.RoundResult
 import dev.joaosnet.omniflash.core.domain.sync.Versions
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -125,20 +132,75 @@ suspend fun OmniRepository.deleteCard(id: String) = withContext(io) {
     db.cardQueries.upsert(row.copy(deleted = 1, updated_at = clock.now().toEpochMilliseconds()))
 }
 
-// ---------- XP e sequência (revisões + metas + rodadas) ----------
+// ---------- Ajustes ----------
 
-fun OmniRepository.observeStats(): Flow<PlayerStats> = combine(
-    db.reviewLogQueries.selectAll().asFlow().mapToList(io),
-    db.planQueries.selectAllChecks().asFlow().mapToList(io),
-    db.examRoundQueries.selectAll().asFlow().mapToList(io),
-) { reviews, checks, rounds ->
-    val done = checks.filter { it.done != 0L }
-    val events = reviews.map { ReviewEvent(LocalDate.parse(it.review_date), it.correct != 0L) }
-    val extraXp = done.size * Gamification.XP_GOAL +
-        rounds.sumOf { (it.right_count + it.wrong_count + it.blank_count).toInt() } * Gamification.XP_ROUND_QUESTION
-    val extraDays = done.map { LocalDate.parse(it.date) }.toSet() + rounds.map { LocalDate.parse(it.date) }
-    Gamification.stats(events, today(), extraXp, extraDays)
+object Settings {
+    /** Data da prova (AAAA-MM-DD). Sincroniza entre os aparelhos. */
+    const val EXAM_DATE = "exam.date"
+    /** Som do jogo ligado ("1") ou desligado ("0"). Só deste aparelho. */
+    const val SOUND = "local.sound"
+    const val LOCAL_PREFIX = "local."
 }
+
+fun OmniRepository.observeSettings(): Flow<Map<String, String>> =
+    db.appSettingQueries.selectAll().asFlow().mapToList(io).map { rows -> rows.associate { it.key to it.setting_value } }
+
+suspend fun OmniRepository.setSetting(key: String, value: String) = withContext(io) {
+    db.appSettingQueries.upsert(App_setting(key, value, clock.now().toEpochMilliseconds()))
+}
+
+/** Data da prova (vazia = sem data). Sincroniza entre os aparelhos. */
+suspend fun OmniRepository.setExamDate(date: LocalDate?) = setSetting(Settings.EXAM_DATE, date?.toString() ?: "")
+
+// ---------- Jogo: XP, sequência, missões, heróis, chefões (revisões + metas + rodadas) ----------
+
+private data class GameRows(
+    val cards: List<Card>,
+    val reviews: List<Review_log>,
+    val checks: List<Plan_check>,
+)
+
+private data class GameRows2(
+    val rounds: List<Exam_round>,
+    val days: List<Plan_day>,
+    val settings: List<App_setting>,
+)
+
+fun OmniRepository.observeGame(): Flow<GameState> = combine(
+    combine(
+        db.cardQueries.selectEverything().asFlow().mapToList(io),
+        db.reviewLogQueries.selectAll().asFlow().mapToList(io),
+        db.planQueries.selectAllChecks().asFlow().mapToList(io),
+    ) { c, r, k -> GameRows(c, r, k) },
+    combine(
+        db.examRoundQueries.selectAll().asFlow().mapToList(io),
+        db.planQueries.selectAllDays().asFlow().mapToList(io),
+        db.appSettingQueries.selectAll().asFlow().mapToList(io),
+    ) { r, d, s -> GameRows2(r, d, s) },
+) { a, b ->
+    val disciplineOf = a.cards.associate { it.id to it.discipline }
+    val examDate = b.settings.firstOrNull { it.key == Settings.EXAM_DATE }?.setting_value
+        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    GameEngine.compute(
+        GameInput(
+            today = today(),
+            reviews = a.reviews.map {
+                GameReview(LocalDate.parse(it.review_date), it.reviewed_at, it.correct != 0L, disciplineOf[it.card_id].orEmpty())
+            },
+            rounds = b.rounds.map { it.toDomain() },
+            checks = a.checks.map {
+                GoalCheck(LocalDate.parse(it.date), it.id.split("|").getOrNull(1) == PlanMode.MINIMO.name, it.goal, it.done != 0L)
+            },
+            planMinimum = b.days.filter { it.deleted == 0L }.associate { d ->
+                LocalDate.parse(d.date) to d.minimum.split("\n").filter { it.isNotBlank() }
+            },
+            cards = a.cards.filter { it.deleted == 0L }.map { it.toDomain() },
+            examDate = examDate,
+        ),
+    )
+}.flowOn(io)
+
+fun OmniRepository.observeStats(): Flow<PlayerStats> = observeGame().map { it.player }
 
 // ---------- Atualização do app (GitHub Releases) ----------
 
@@ -147,7 +209,7 @@ data class AppUpdate(val version: String, val downloadUrl: String, val pageUrl: 
 const val RELEASES_API = "https://api.github.com/repos/joaosnet/klique-api/releases/latest"
 
 /** Nova versão no GitHub, ou nulo se já estiver na última. */
-suspend fun checkForUpdate(platform: AppPlatform, assetSuffix: String = ".apk"): AppUpdate? {
+suspend fun checkForUpdate(platform: AppPlatform, assetSuffix: String = platform.updateAssetSuffix): AppUpdate? {
     val json = Json.parseToJsonElement(platform.httpGet(RELEASES_API)).jsonObject
     val tag = json["tag_name"]?.jsonPrimitive?.content ?: return null
     if (!Versions.isNewer(tag, platform.versionName)) return null

@@ -13,6 +13,11 @@ object OmniColors {
     val Wrong = Color(0xFFEF4444)
     val Fire = Color(0xFFF97316)
     val Xp = Color(0xFFEAB308)
+    val Shield = Color(0xFF38BDF8)
+    val Gold = Color(0xFFFFB020)
+    /** Fundo do "cliente de jogo" (barra de título e menu lateral no Windows). */
+    val ClientDark = Color(0xFF0B0A14)
+    val Brand = Color(0xFF6C4DFF)
 }
 
 private val Light = lightColorScheme(
@@ -46,6 +51,7 @@ private val Dark = darkColorScheme(
 )
 
 @Composable
-fun OmniTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (darkTheme) Dark else Light, content = content)
+fun OmniTheme(darkTheme: Boolean? = null, content: @Composable () -> Unit) {
+    val dark = darkTheme ?: isSystemInDarkTheme()
+    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
 }

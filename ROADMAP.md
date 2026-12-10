@@ -25,6 +25,16 @@ Cada etapa só é publicada se compilar e os testes passarem.
 - [x] Aviso de versão nova (GitHub Releases) com botão para baixar
 - [x] Android relê sozinho os CSVs já escolhidos; ícone do app
 
+## ✅ v0.3: virou jogo + janela de jogo no Windows (10/12/2026)
+- [x] Missões do dia com baú, combo de acertos, escudo da sequência, títulos por nível
+- [x] Jornada até a prova (data editável), chefões nas rodadas de 20+ questões, medalhas
+- [x] Herói por matéria com patente; perder chefão tira XP só do herói
+- [x] 15 conquistas, confete e sons curtos desligáveis
+- [x] Windows: janela de jogo escura com barra própria, menu lateral com ícones desenhados,
+  painel do jogador, tela de abertura, atalhos de teclado, posição da janela lembrada
+- [x] Ícone do app no Windows; pasta portátil em zip na release; atalho na área de trabalho
+  (`scripts/install-desktop.ps1`), sem instalador
+
 ## 1. Flashcards
 - [ ] Filtro por banca/concurso; importar `gran-historico.csv` com sessão e concurso
 - [ ] Avaliar FSRS no lugar do SM-2 (mesma interface `Sm2.review`)
@@ -38,19 +48,18 @@ Cada etapa só é publicada se compilar e os testes passarem.
 - [ ] Erro registrado na rodada vira card na hora
 
 ## 4. Plano
-- [ ] Metas semanais e contagem regressiva das provas
+- [ ] Metas semanais
 
 ## 5. Atualização do app
 - [x] Chave de assinatura local (fora do git) e build de release assinado
 - [x] Script de release (`scripts/release.ps1`): versão, tag, APK no GitHub Releases deste repo
 - [x] No app: verificar a última release e oferecer baixar (Android pede um toque para instalar)
-- [ ] MSI do Windows na release (`packageMsi`)
+- [x] Windows na release: zip portátil (sem instalador, por escolha)
 - [x] CI no GitHub Actions: testes + build (desktop e APK debug) a cada push
 
 ## 6. Progresso e gamificação
 - [ ] Gráfico de acertos por dia e por matéria
-- [ ] Conquistas (primeira semana 🔥, 100 cards dominados…)
-- [ ] Tela de abertura
+- [ ] Atualizar o app do Windows sozinho (hoje: aviso + baixar o zip)
 
 ## Depois
 - [ ] Web (Compose/Wasm), só se sair barato

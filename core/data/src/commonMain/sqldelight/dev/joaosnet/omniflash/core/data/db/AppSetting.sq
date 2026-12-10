@@ -1,0 +1,13 @@
+-- Ajustes do app (data da prova, som...). Chaves "local.*" ficam só neste aparelho;
+-- as outras vão na sincronização ("último que grava vence").
+CREATE TABLE app_setting (
+    key TEXT NOT NULL PRIMARY KEY,
+    setting_value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+selectAll:
+SELECT * FROM app_setting;
+
+upsert:
+INSERT OR REPLACE INTO app_setting VALUES ?;

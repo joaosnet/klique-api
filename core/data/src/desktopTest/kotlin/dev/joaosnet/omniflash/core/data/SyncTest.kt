@@ -74,4 +74,37 @@ class SyncTest {
         // Sincronizar de novo não muda nada.
         assertEquals(0, cel.sync(drive, "cel").received)
     }
+
+    @Test
+    fun dataDaProvaSincronizaMasSomFicaNoAparelho() = runTest {
+        val io = StandardTestDispatcher(testScheduler)
+        val pc = OmniRepository(createDesktopDriver(null), FakeClock(1_000), io)
+        val cel = OmniRepository(createDesktopDriver(null), FakeClock(2_000), io)
+        val drive = MemoryTarget()
+
+        pc.setSetting(Settings.EXAM_DATE, "2027-03-14")
+        pc.setSetting(Settings.SOUND, "0")
+        pc.sync(drive, "pc")
+        cel.sync(drive, "cel")
+
+        val settings = cel.observeSettings().first()
+        assertEquals("2027-03-14", settings[Settings.EXAM_DATE])
+        assertNull(settings[Settings.SOUND])
+        assertEquals(LocalDate(2027, 3, 14), cel.observeGame().first().journey!!.examDate)
+    }
+
+    @Test
+    fun revisaoDaXpAoHeroiDaMateriaDoCard() = runTest {
+        val io = StandardTestDispatcher(testScheduler)
+        val repo = OmniRepository(createDesktopDriver(null), FakeClock(1_000), io)
+        repo.importCsv(listOf(CsvFile("a.csv", csv)))
+        repo.review(repo.observeCards().first().single().id, correct = true)
+        val game = repo.observeGame().first()
+        val heroi = game.heroes.single()
+        assertEquals("Português", heroi.discipline)
+        assertEquals("Bardo das Letras", heroi.heroClass.name)
+        assertEquals(10, heroi.xp)
+        assertEquals(10, game.player.xp)
+        assertEquals(game.player, repo.observeStats().first())
+    }
 }

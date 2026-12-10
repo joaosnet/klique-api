@@ -12,6 +12,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,35 +29,30 @@ import dev.joaosnet.omniflash.core.data.OmniRepository
 import dev.joaosnet.omniflash.core.data.goalId
 import dev.joaosnet.omniflash.core.data.observeChecks
 import dev.joaosnet.omniflash.core.data.observePlanDay
+import dev.joaosnet.omniflash.core.data.setExamDate
 import dev.joaosnet.omniflash.core.data.setGoal
+import dev.joaosnet.omniflash.core.designsystem.ExamDateEditor
+import dev.joaosnet.omniflash.core.designsystem.JourneyCard
 import dev.joaosnet.omniflash.core.designsystem.LabeledProgress
+import dev.joaosnet.omniflash.core.designsystem.MissionCard
 import dev.joaosnet.omniflash.core.designsystem.SectionTitle
+import dev.joaosnet.omniflash.core.designsystem.rememberFeedback
+import dev.joaosnet.omniflash.core.domain.game.GameState
 import dev.joaosnet.omniflash.core.domain.game.Gamification
+import dev.joaosnet.omniflash.core.domain.plan.DefaultPlan
 import dev.joaosnet.omniflash.core.domain.plan.PlanMode
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.plus
 
-/** Plano usado quando a nota do Mentor não tem o dia de hoje. */
-object DefaultPlan {
-    val minimo = listOf(
-        "Revisar os cards vencidos (aba Revisar)",
-        "10 questões cronometradas da matéria mais fraca",
-        "Ler 1 resumo ou mapa mental",
-        "Anotar a causa e a regra de 1 linha de cada erro",
-    )
-    val cheio = minimo + listOf(
-        "Teoria da matéria de maior peso",
-        "30 questões da banca no ritmo da prova",
-        "Revisão ativa / lei seca",
-    )
-}
-
 private val weekdays = listOf("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 
-/** Aba Hoje: plano mínimo (~2 h) ou cheio (5–6 h) do dia, com metas marcáveis que valem XP e sequência. */
+/**
+ * Aba Hoje: missões do dia (plano mínimo, abre o baú), jornada até a prova
+ * e o plano cheio para quem tem energia.
+ */
 @Composable
-fun PlanoScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
+fun PlanoScreen(repository: OmniRepository, game: GameState?, modifier: Modifier = Modifier) {
     val today = remember { repository.today() }
     val tomorrow = remember(today) { today.plus(1, DateTimeUnit.DAY) }
     val cards by remember { repository.observeCards() }.collectAsState(initial = emptyList())
@@ -64,7 +60,9 @@ fun PlanoScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
     val next by remember(tomorrow) { repository.observePlanDay(tomorrow) }.collectAsState(initial = null)
     val checks by remember { repository.observeChecks() }.collectAsState(initial = emptyMap())
     val scope = rememberCoroutineScope()
+    val feedback = rememberFeedback()
     var mode by remember { mutableStateOf(PlanMode.MINIMO) }
+    var editingDate by remember { mutableStateOf(false) }
 
     // No cheio, as metas do mínimo vêm primeiro (o cheio da nota é "mínimo + extras").
     val minimum = plan?.minimum ?: DefaultPlan.minimo
@@ -75,7 +73,7 @@ fun PlanoScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
     val doneCount = goals.count { g -> checks[goalId(today, if (g in minimum) PlanMode.MINIMO else mode, g)] == true }
     val due = cards.count { it.isDue(today) }
 
-    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             SectionTitle("Hoje · ${weekdays[today.dayOfWeek.ordinal]} ${today.day.toString().padStart(2, '0')}/${today.month.ordinal + 1}")
             Text(
@@ -92,7 +90,24 @@ fun PlanoScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (due > 0) Text("$due card(s) esperando revisão.", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+        }
+        game?.let { g ->
+            item(key = "missoes") { MissionCard(g.missions) }
+            item(key = "jornada") {
+                JourneyCard(g.journey) {
+                    if (editingDate || g.journey == null) {
+                        ExamDateEditor(g.journey?.examDate, onSave = { d ->
+                            scope.launch { repository.setExamDate(d) }
+                            editingDate = false
+                        })
+                    } else {
+                        TextButton(onClick = { editingDate = true }) { Text("Mudar a data") }
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                 FilterChip(selected = mode == PlanMode.MINIMO, onClick = { mode = PlanMode.MINIMO }, label = { Text("Mínimo · ~2 h") })
                 FilterChip(selected = mode == PlanMode.CHEIO, onClick = { mode = PlanMode.CHEIO }, label = { Text("Cheio · 5–6 h") })
             }
@@ -101,14 +116,17 @@ fun PlanoScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
         itemsIndexed(goals, key = { i, g -> "$i|$g" }) { _, goal ->
             val goalMode = if (goal in minimum) PlanMode.MINIMO else mode
             val checked = checks[goalId(today, goalMode, goal)] == true
-            fun toggle(v: Boolean) = scope.launch { repository.setGoal(today, goalMode, goal, v) }
+            fun toggle(v: Boolean) {
+                feedback.tap()
+                scope.launch { repository.setGoal(today, goalMode, goal, v) }
+            }
             Row(
-                Modifier.fillMaxWidth().clickable { toggle(!checked) }.padding(vertical = 4.dp),
+                Modifier.fillMaxWidth().clickable { toggle(!checked) }.padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(checked = checked, onCheckedChange = { toggle(it) })
                 Text(
-                    goal,
+                    (if (goal in minimum) "⚔️ " else "✨ ") + goal,
                     Modifier.weight(1f),
                     textDecoration = if (checked) TextDecoration.LineThrough else null,
                     color = if (checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,

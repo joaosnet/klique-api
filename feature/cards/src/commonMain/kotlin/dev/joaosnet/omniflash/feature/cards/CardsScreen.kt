@@ -25,7 +25,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.scale
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,16 +49,25 @@ import dev.joaosnet.omniflash.core.data.OmniRepository
 import dev.joaosnet.omniflash.core.data.addManualCard
 import dev.joaosnet.omniflash.core.data.deleteCard
 import dev.joaosnet.omniflash.core.data.editCard
+import dev.joaosnet.omniflash.core.designsystem.Bar
+import dev.joaosnet.omniflash.core.designsystem.KeyCommand
+import dev.joaosnet.omniflash.core.designsystem.LocalHasKeyboard
+import dev.joaosnet.omniflash.core.designsystem.LocalKeyCommands
 import dev.joaosnet.omniflash.core.designsystem.OmniColors
 import dev.joaosnet.omniflash.core.designsystem.SectionTitle
 import dev.joaosnet.omniflash.core.designsystem.SwipeCard
+import dev.joaosnet.omniflash.core.designsystem.rememberFeedback
+import dev.joaosnet.omniflash.core.domain.game.Combo
+import dev.joaosnet.omniflash.core.domain.game.GameEngine
+import dev.joaosnet.omniflash.core.domain.game.GameState
 import dev.joaosnet.omniflash.core.domain.game.Gamification
 import dev.joaosnet.omniflash.core.domain.model.ErrorCard
 import kotlinx.coroutines.launch
 
 /** Aba Revisar: importa o CSV do Gran, mostra os cards vencidos para arrastar e a lista de todos os erros. */
 @Composable
-fun CardsScreen(repository: OmniRepository, source: GranCsvSource, modifier: Modifier = Modifier) {
+fun CardsScreen(repository: OmniRepository, source: GranCsvSource, game: GameState?, modifier: Modifier = Modifier) {
+    val feedback = rememberFeedback()
     // null = banco ainda carregando (evita piscar "Importe o CSV" ao abrir).
     val loaded by remember { repository.observeCards() }.collectAsState(initial = null)
     val all = loaded.orEmpty()
@@ -117,12 +132,19 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, modifier: Mod
                     else "Tudo revisado por hoje 🎉 Volte amanhã para manter a sequência 🔥",
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                else -> key(current.id) {
-                    ReviewDeck(
-                        card = current,
-                        onAnswer = { correct -> scope.launch { repository.review(current.id, correct) } },
-                        onEdit = { editing = current },
-                    )
+                else -> Column {
+                    game?.combo?.let { ComboBar(it) }
+                    key(current.id) {
+                        ReviewDeck(
+                            card = current,
+                            keysEnabled = editing == null && !adding,
+                            onAnswer = { correct ->
+                                if (correct) feedback.right() else feedback.wrong()
+                                scope.launch { repository.review(current.id, correct) }
+                            },
+                            onEdit = { editing = current },
+                        )
+                    }
                 }
             }
         }
@@ -151,14 +173,63 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, modifier: Mod
     }
 }
 
+/** Combo do dia: a cada 5 acertos seguidos, bônus de XP. */
 @Composable
-private fun ReviewDeck(card: ErrorCard, onAnswer: (Boolean) -> Unit, onEdit: () -> Unit) {
+private fun ComboBar(combo: Combo) {
+    val step = GameEngine.COMBO_STEP
+    val inStep = combo.current % step
+    val scale by animateFloatAsState(if (combo.current > 0) 1f else 0.9f, label = "combo")
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).scale(scale),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (combo.current > 0) "🔥 Combo x${combo.current}" else "🔥 Combo",
+            fontWeight = FontWeight.Black,
+            color = if (combo.current >= step) OmniColors.Fire else MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.width(10.dp))
+        Bar(inStep.toFloat() / step, OmniColors.Fire, Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "${step - inStep} p/ +${GameEngine.XP_COMBO} XP",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (combo.bestToday >= step) {
+        Text("Melhor combo hoje: ${combo.bestToday}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ReviewDeck(card: ErrorCard, keysEnabled: Boolean, onAnswer: (Boolean) -> Unit, onEdit: () -> Unit) {
     var revealed by remember { mutableStateOf(false) }
+    var answered by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
+    val answer by rememberUpdatedState { correct: Boolean ->
+        if (!answered) {
+            answered = true
+            onAnswer(correct)
+        }
+    }
+    val enabled by rememberUpdatedState(keysEnabled)
+    val keys = LocalKeyCommands.current
+    LaunchedEffect(keys) {
+        keys.collect { cmd ->
+            if (!enabled) return@collect
+            when (cmd) {
+                KeyCommand.FLIP -> revealed = !revealed
+                KeyCommand.RIGHT -> answer(true)
+                KeyCommand.WRONG -> answer(false)
+                else -> Unit
+            }
+        }
+    }
     Column {
         SwipeCard(
-            onSwipeLeft = { onAnswer(false) },
-            onSwipeRight = { onAnswer(true) },
+            onSwipeLeft = { answer(false) },
+            onSwipeRight = { answer(true) },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -178,19 +249,23 @@ private fun ReviewDeck(card: ErrorCard, onAnswer: (Boolean) -> Unit, onEdit: () 
                         TextButton(onClick = onEdit) { Text(if (card.rule.isEmpty()) "Escrever a regra" else "Editar") }
                     }
                 } else {
-                    Text("Toque para ver a causa e a regra · arraste ← errei / acertei →", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        if (LocalHasKeyboard.current) "Clique ou Espaço para ver a causa e a regra · ← errei / acertei →"
+                        else "Toque para ver a causa e a regra · arraste ← errei / acertei →",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
-                onClick = { onAnswer(false) },
+                onClick = { answer(false) },
                 colors = ButtonDefaults.buttonColors(containerColor = OmniColors.Wrong),
                 modifier = Modifier.weight(1f),
             ) { Text("✗ Errei  +${Gamification.XP_WRONG} XP") }
             Button(
-                onClick = { onAnswer(true) },
+                onClick = { answer(true) },
                 colors = ButtonDefaults.buttonColors(containerColor = OmniColors.Right),
                 modifier = Modifier.weight(1f),
             ) { Text("✓ Acertei  +${Gamification.XP_RIGHT} XP") }

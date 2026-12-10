@@ -33,7 +33,15 @@ import androidx.compose.ui.unit.dp
 import dev.joaosnet.omniflash.core.data.OmniRepository
 import dev.joaosnet.omniflash.core.data.observeRounds
 import dev.joaosnet.omniflash.core.data.saveRound
+import dev.joaosnet.omniflash.core.designsystem.BossBar
 import dev.joaosnet.omniflash.core.designsystem.LabeledProgress
+import dev.joaosnet.omniflash.core.designsystem.rememberFeedback
+import dev.joaosnet.omniflash.core.domain.game.Bosses
+import dev.joaosnet.omniflash.core.domain.game.GameEngine
+import dev.joaosnet.omniflash.core.domain.game.Heroes
+import dev.joaosnet.omniflash.core.domain.game.Medals
+import dev.joaosnet.omniflash.core.domain.game.Sfx
+import dev.joaosnet.omniflash.core.domain.questoes.RoundResult
 import dev.joaosnet.omniflash.core.designsystem.OmniColors
 import dev.joaosnet.omniflash.core.designsystem.SectionTitle
 import dev.joaosnet.omniflash.core.domain.questoes.ExamProfiles
@@ -70,14 +78,27 @@ fun QuestoesScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
         }
     }
 
+    val feedback = rememberFeedback()
+    val boss = remember(profileName, discipline, count) { Bosses.forSeed(Bosses.seed(profile.name, discipline, count)) }
+    val bossFight = count >= Bosses.MIN_QUESTIONS
+    // Golpes para vencer: 60% de acerto sobre a rodada toda.
+    val bossMaxHp = (count * Bosses.WIN_ACCURACY + 0.999f).toInt()
+    // Resultado da rodada atual (para medalha e chefão), sem depender do banco.
+    val today = remember { repository.today() }
+    val result = RoundResult("", today, profile.name, discipline, count, right, wrong, blank, elapsed, 0)
+
     fun save() {
         if (saved || answered == 0) return
         saved = true
         running = false
+        if (Bosses.isBoss(result)) {
+            if (Bosses.won(result)) feedback.big(Sfx.BOSS_WIN) else feedback.play(Sfx.BOSS_LOSE)
+        }
         scope.launch { repository.saveRound(profile.name, discipline, count, right, wrong, blank, elapsed) }
     }
 
     fun answer(kind: Int) {
+        when (kind) { 1 -> feedback.right(); -1 -> feedback.wrong(); else -> feedback.tap() }
         when (kind) { 1 -> right++; -1 -> wrong++; else -> blank++ }
         lastMark = elapsed
         if (right + wrong + blank >= count) save()
@@ -110,6 +131,17 @@ fun QuestoesScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
             label = { Text("Matéria (opcional)") }, modifier = Modifier.fillMaxWidth(),
         )
 
+        if (bossFight) {
+            BossBar(boss, hp = (bossMaxHp - right).coerceAtLeast(0), maxHp = bossMaxHp)
+            Text(
+                "Simulado de $count+ questões é luta de chefão: vencer dá +${GameEngine.XP_BOSS} XP" +
+                    if (discipline.isNotBlank()) " e perder tira ${Heroes.XP_LOST_BOSS} XP só do herói de ${discipline.trim()}."
+                    else ". Informe a matéria para o herói dela ganhar (ou perder) XP.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         Text(formatClock(elapsed), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
         Text("Tempo da rodada: ${formatClock(plan.budgetSeconds)} · nesta questão: ${formatClock(elapsed - lastMark)}")
         val (paceText, paceColor) = when (plan.status(elapsed, answered)) {
@@ -124,6 +156,24 @@ fun QuestoesScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
             SectionTitle("Fim da rodada 🎯")
             val net = if (profile.wrongCancelsRight) " · nota líquida ${right - wrong}" else ""
             Text("Acertos: $right · erros: $wrong${if (blank > 0) " · brancos: $blank" else ""}$net em ${formatClock(elapsed)}.")
+            Medals.forRound(result)?.let { m ->
+                Text("${m.emoji} Medalha de ${m.label}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            if (Bosses.isBoss(result)) {
+                val hero = discipline.isNotBlank()
+                if (Bosses.won(result)) {
+                    Text(
+                        "${boss.emoji} Você venceu o ${boss.name}! +${GameEngine.XP_BOSS} XP" + if (hero) " para você e para o herói." else ".",
+                        color = OmniColors.Right, fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    Text(
+                        "${boss.emoji} O ${boss.name} venceu desta vez." +
+                            if (hero) " O herói de ${discipline.trim()} perdeu ${Heroes.XP_LOST_BOSS} XP; seu nível geral não cai." else " Seu nível não cai.",
+                        color = OmniColors.Wrong, fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
             Text("Rodada salva. Erros com causa e regra viram cards: anote no Gran ou em Revisar → Anotar erro.")
             Button(onClick = ::reset) { Text("Nova rodada") }
         } else {
@@ -153,7 +203,12 @@ fun QuestoesScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
             SectionTitle("Últimas rodadas")
             rounds.take(10).forEach { r ->
                 val p = ExamProfiles.byName(r.profileName)
+                val tag = listOfNotNull(
+                    Medals.forRound(r)?.emoji,
+                    if (Bosses.isBoss(r)) Bosses.forRound(r).emoji + if (Bosses.won(r)) "✓" else "✗" else null,
+                ).joinToString(" ")
                 Text(
+                    (if (tag.isNotEmpty()) "$tag · " else "") +
                     "${r.date.day.toString().padStart(2, '0')}/${(r.date.month.ordinal + 1).toString().padStart(2, '0')} · ${r.profileName}" +
                         (if (r.discipline.isNotBlank()) " · ${r.discipline}" else "") +
                         " · ${r.right}/${r.answered} (${(r.accuracy * 100).toInt()}%)" +

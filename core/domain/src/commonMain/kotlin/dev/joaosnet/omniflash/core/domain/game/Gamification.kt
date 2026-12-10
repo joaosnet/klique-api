@@ -14,7 +14,28 @@ data class PlayerStats(
     val xpPerLevel: Int,
     val streakDays: Int,
     val reviewsToday: Int,
-)
+    /** Escudos 🛡️ guardados: cada um cobre um dia sem estudo sem quebrar a sequência. */
+    val shields: Int = 0,
+) {
+    val title: String get() = Titles.forLevel(level)
+}
+
+/** Títulos do nível geral, da carreira do concurseiro. */
+object Titles {
+    private val ladder = listOf(
+        50 to "Empossado",
+        35 to "Nomeado",
+        20 to "Aprovado",
+        10 to "Classificado",
+        5 to "Concurseiro",
+        1 to "Candidato",
+    )
+
+    fun forLevel(level: Int): String = ladder.first { level >= it.first }.second
+
+    /** Próximo título e o nível em que ele chega (nulo no topo). */
+    fun next(level: Int): Pair<Int, String>? = ladder.reversed().firstOrNull { it.first > level }
+}
 
 data class DisciplineProgress(
     val discipline: String,

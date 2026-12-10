@@ -1,5 +1,7 @@
 package dev.joaosnet.omniflash.core.data
 
+import dev.joaosnet.omniflash.core.domain.game.Sfx
+
 /**
  * Arquivo de sincronização numa pasta do Google Drive que é só do app.
  * Desktop: pasta do Drive espelhada no PC. Android: arquivo escolhido pelo seletor do sistema.
@@ -31,6 +33,10 @@ interface AppPlatform {
     fun openUrl(url: String)
     /** GET simples (para ver a última versão no GitHub). */
     suspend fun httpGet(url: String): String
+    /** Arquivo da release que serve para esta plataforma (APK no Android, ZIP portátil no Windows). */
+    val updateAssetSuffix: String get() = ".apk"
+    /** Toca um som curto do jogo (sem bloquear). */
+    fun play(sfx: Sfx) {}
 }
 
 object NoSync : SyncTarget {

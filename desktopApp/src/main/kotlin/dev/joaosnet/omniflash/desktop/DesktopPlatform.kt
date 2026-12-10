@@ -3,16 +3,21 @@ package dev.joaosnet.omniflash.desktop
 import dev.joaosnet.omniflash.core.data.AppPlatform
 import dev.joaosnet.omniflash.core.data.PlanNoteSource
 import dev.joaosnet.omniflash.core.data.SyncTarget
+import dev.joaosnet.omniflash.core.domain.game.Sfx
+import dev.joaosnet.omniflash.core.domain.game.SfxSynth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.io.File
+import java.util.concurrent.Executors
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioSystem
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-const val DESKTOP_VERSION = "0.2.0"
+const val DESKTOP_VERSION = "0.3.0"
 
 /** Arquivo omniflash-sync.json numa pasta do Google Drive espelhada no PC (pasta só do app). */
 class DesktopSyncTarget(private val dir: File?) : SyncTarget {
@@ -53,6 +58,31 @@ class DesktopPlanNote(private val file: File?) : PlanNoteSource {
 object DesktopPlatform : AppPlatform {
     override val versionName: String = DESKTOP_VERSION
     override val deviceName: String = "pc"
+    /** No Windows a atualização é o zip portátil do release. */
+    override val updateAssetSuffix: String = "-windows.zip"
+
+    // Uma thread só para os sons: nunca trava a tela e não sobrepõe dois sons.
+    private val audio = Executors.newSingleThreadExecutor { r -> Thread(r, "omniflash-sfx").apply { isDaemon = true } }
+
+    override fun play(sfx: Sfx) {
+        audio.execute {
+            runCatching {
+                val pcm = SfxSynth.pcm(sfx)
+                val bytes = ByteArray(pcm.size * 2)
+                pcm.forEachIndexed { i, s ->
+                    bytes[2 * i] = (s.toInt() and 0xFF).toByte()
+                    bytes[2 * i + 1] = ((s.toInt() shr 8) and 0xFF).toByte()
+                }
+                val format = AudioFormat(SfxSynth.SAMPLE_RATE.toFloat(), 16, 1, true, false)
+                val line = AudioSystem.getSourceDataLine(format)
+                line.open(format)
+                line.start()
+                line.write(bytes, 0, bytes.size)
+                line.drain()
+                line.close()
+            }
+        }
+    }
 
     override fun openUrl(url: String) {
         runCatching { Desktop.getDesktop().browse(URI(url)) }

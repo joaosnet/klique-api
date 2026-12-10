@@ -1,6 +1,9 @@
 package dev.joaosnet.omniflash
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -8,10 +11,13 @@ import dev.joaosnet.omniflash.core.data.AppPlatform
 import dev.joaosnet.omniflash.core.data.CsvFile
 import dev.joaosnet.omniflash.core.data.GranCsvSource
 import dev.joaosnet.omniflash.core.data.SyncTarget
+import dev.joaosnet.omniflash.core.domain.game.Sfx
+import dev.joaosnet.omniflash.core.domain.game.SfxSynth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Executors
 
 private const val PREFS = "omniflash"
 private const val KEY_SYNC_URI = "sync.uri"
@@ -115,6 +121,38 @@ class AndroidPlatform(private val context: Context) : AppPlatform {
     }.getOrNull() ?: "?"
 
     override val deviceName: String = "cel"
+
+    // Uma thread só para os sons (MODE_STATIC: som curto, toca de uma vez).
+    private val audio = Executors.newSingleThreadExecutor { r -> Thread(r, "omniflash-sfx").apply { isDaemon = true } }
+
+    override fun play(sfx: Sfx) {
+        audio.execute {
+            runCatching {
+                val pcm = SfxSynth.pcm(sfx)
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(SfxSynth.SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                    )
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .build()
+                track.write(pcm, 0, pcm.size)
+                track.play()
+                Thread.sleep(pcm.size * 1000L / SfxSynth.SAMPLE_RATE + 50)
+                track.release()
+            }
+        }
+    }
 
     override fun openUrl(url: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

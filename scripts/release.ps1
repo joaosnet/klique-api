@@ -38,15 +38,31 @@ if ($LASTEXITCODE -ne 0) { Fail 'APK sem assinatura válida' }
 $out = Join-Path 'build' "OmniFlash-$version.apk"
 New-Item -ItemType Directory -Force build | Out-Null
 Copy-Item $apk $out -Force
-Write-Host "OK: $out pronto ($tag)" -ForegroundColor Green
+
+# Windows: pasta portátil (sem instalador) em zip. O jpackage não existe no JBR 25: usa um JDK 21.
+$desktopVersion = [regex]::Match((Get-Content desktopApp/build.gradle.kts -Raw), 'packageVersion\s*=\s*"([^"]+)"').Groups[1].Value
+if ($desktopVersion -ne $version) { Fail "versão do Windows ($desktopVersion) diferente da do Android ($version)" }
+$jdk21 = Get-ChildItem (Join-Path $HOME '.gradle/jdks') -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '21' -and (Test-Path (Join-Path $_.FullName 'bin/jpackage.exe')) } | Select-Object -First 1
+if (-not $jdk21) { Fail 'JDK 21 com jpackage não encontrado em ~/.gradle/jdks' }
+$oldJava = $env:JAVA_HOME; $env:JAVA_HOME = $jdk21.FullName
+& ./gradlew.bat :desktopApp:createDistributable --console=plain
+$env:JAVA_HOME = $oldJava
+if ($LASTEXITCODE -ne 0) { Fail 'pacote do Windows falhou' }
+$zip = Join-Path 'build' "OmniFlash-$version-windows.zip"
+Compress-Archive -Path 'desktopApp/build/compose/binaries/main/app/OmniFlash' -DestinationPath $zip -Force
+Write-Host "OK: $out e $zip prontos ($tag)" -ForegroundColor Green
 if ($DryRun) { exit 0 }
 
 $notes = @"
-OmniFlash $version (Android)
+OmniFlash $version (Android + Windows)
 
-Instalar: baixe ``OmniFlash-$version.apk`` no celular e abra. Na primeira vez o Android pede para
+Android: baixe ``OmniFlash-$version.apk`` no celular e abra. Na primeira vez o Android pede para
 permitir instalar apps desta origem. Versões novas instalam por cima, sem perder os dados.
+
+Windows (sem instalador): baixe ``OmniFlash-$version-windows.zip``, extraia e abra ``OmniFlash\OmniFlash.exe``.
+Os dados ficam em ``%USERPROFILE%\.omniflash`` e continuam ao trocar de versão.
 "@
-gh release create $tag $out --target $branch --title "OmniFlash $version" --notes $notes --latest
+gh release create $tag $out $zip --target $branch --title "OmniFlash $version" --notes $notes --latest
 if ($LASTEXITCODE -ne 0) { Fail 'gh release create falhou' }
 gh release view $tag --json tagName,assets --jq '.tagName + " " + (.assets | map(.name) | join(","))'
