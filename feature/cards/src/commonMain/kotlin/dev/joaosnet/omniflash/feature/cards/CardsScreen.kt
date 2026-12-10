@@ -49,6 +49,10 @@ import dev.joaosnet.omniflash.core.data.OmniRepository
 import dev.joaosnet.omniflash.core.data.addManualCard
 import dev.joaosnet.omniflash.core.data.deleteCard
 import dev.joaosnet.omniflash.core.data.editCard
+import dev.joaosnet.omniflash.core.data.observeSettings
+import dev.joaosnet.omniflash.core.data.setSetting
+import dev.joaosnet.omniflash.core.data.Settings
+import dev.joaosnet.omniflash.core.domain.cards.CardFilter
 import dev.joaosnet.omniflash.core.designsystem.Bar
 import dev.joaosnet.omniflash.core.designsystem.KeyCommand
 import dev.joaosnet.omniflash.core.designsystem.LocalHasKeyboard
@@ -78,9 +82,14 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, game: GameSta
     var filter by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ErrorCard?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val disciplines = remember(all) { all.groupingBy { it.discipline }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
-    val cards = if (filter == null) all else all.filter { it.discipline == filter }
+    val settings by remember { repository.observeSettings() }.collectAsState(initial = emptyMap())
+    val board = CardFilter.validBoard(all, settings[Settings.CARD_BOARD])
+    val boards = remember(all) { CardFilter.boards(all) }
+    val disciplines = remember(all, board) { CardFilter.disciplines(all, board) }
+    val discipline = filter?.takeIf { f -> disciplines.any { it.value == f } }
+    val cards = CardFilter.apply(all, board, discipline)
     val due = cards.filter { it.isDue(today) }
+    fun dueIn(option: List<ErrorCard>) = option.count { it.isDue(today) }
 
     fun runImport(read: suspend () -> List<CsvFile>) {
         if (busy) return
@@ -109,16 +118,50 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, game: GameSta
             }
             source.autoLoadLabel?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+            if (boards.size > 1 || (boards.size == 1 && boards.single().count < all.size)) {
+                // Foco na prova: só os erros de uma banca/concurso. Fica salvo até trocar.
+                fun setBoard(value: String?) = scope.launch { repository.setSetting(Settings.CARD_BOARD, value.orEmpty()) }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                ) {
+                    Text("🎯 Banca", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    FilterChip(selected = board == null, onClick = { setBoard(null) }, label = { Text("Todas (${dueIn(all)})") })
+                    boards.forEach { b ->
+                        val n = dueIn(all.filter { it.board == b.value })
+                        FilterChip(
+                            selected = board == b.value,
+                            onClick = { setBoard(if (board == b.value) null else b.value) },
+                            label = { Text("${b.value} ($n)") },
+                        )
+                    }
+                }
+            }
             if (disciplines.size > 1) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
                 ) {
-                    FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Todas") })
+                    Text("📚 Matéria", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    FilterChip(selected = discipline == null, onClick = { filter = null }, label = { Text("Todas") })
                     disciplines.forEach { d ->
-                        FilterChip(selected = filter == d, onClick = { filter = if (filter == d) null else d }, label = { Text(d) })
+                        FilterChip(
+                            selected = discipline == d.value,
+                            onClick = { filter = if (discipline == d.value) null else d.value },
+                            label = { Text(d.value) },
+                        )
                     }
                 }
+            }
+            if (board != null || discipline != null) {
+                Text(
+                    "Mostrando ${cards.size} de ${all.size} erros · ${due.size} para hoje",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
 
@@ -129,6 +172,7 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, game: GameSta
                 loaded == null -> Text("Carregando…", style = MaterialTheme.typography.bodyLarge)
                 current == null -> Text(
                     if (all.isEmpty()) "Importe o CSV do Gran ou anote um erro para transformar seus erros em cards."
+                    else if (dueIn(all) > 0) "Nada deste filtro para hoje 🎉 Ainda há ${dueIn(all)} card(s) em outras bancas ou matérias."
                     else "Tudo revisado por hoje 🎉 Volte amanhã para manter a sequência 🔥",
                     style = MaterialTheme.typography.bodyLarge,
                 )

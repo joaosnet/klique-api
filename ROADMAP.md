@@ -35,8 +35,12 @@ Cada etapa só é publicada se compilar e os testes passarem.
 - [x] Ícone do app no Windows; pasta portátil em zip na release; atalho na área de trabalho
   (`scripts/install-desktop.ps1`), sem instalador
 
+## ✅ v0.4.2: foco na banca (10/12/2026)
+- [x] Revisar: filtro por banca/concurso (salvo e sincronizado) combinado com o de matéria, com cards para hoje em cada opção
+- [x] Histórico sem banca usa o concurso (ex.: simulados) para o filtro
+
 ## 1. Flashcards
-- [ ] Filtro por banca/concurso; importar `gran-historico.csv` com sessão e concurso
+- [ ] Guardar a sessão do simulado no card (hoje só o concurso entra, no lugar da banca)
 - [ ] Avaliar FSRS no lugar do SM-2 (mesma interface `Sm2.review`)
 
 ## 2. Sincronização

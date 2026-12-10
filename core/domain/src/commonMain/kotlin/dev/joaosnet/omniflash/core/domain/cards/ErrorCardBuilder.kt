@@ -33,7 +33,8 @@ object ErrorCardBuilder {
                 questionId = questionId,
                 discipline = pick { it.discipline }.ifEmpty { old?.discipline.orEmpty() },
                 subject = pick { it.subject }.ifEmpty { old?.subject.orEmpty() },
-                board = pick { it.board }.ifEmpty { old?.board.orEmpty() },
+                // Sem banca no CSV (histórico de simulados), o concurso serve para filtrar.
+                board = pick { it.board }.ifEmpty { pick { it.contest } }.ifEmpty { old?.board.orEmpty() },
                 year = sorted.lastOrNull { it.year != null }?.year ?: old?.year,
                 // A causa escrita/editada no app vale mais que a do CSV.
                 cause = old?.cause?.takeIf { it.isNotBlank() } ?: wrong.lastOrNull { it.cause.isNotBlank() }?.cause.orEmpty(),

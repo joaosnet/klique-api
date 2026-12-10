@@ -141,6 +141,8 @@ object Settings {
     const val EXAM_DATE = "exam.date"
     /** Som do jogo ligado ("1") ou desligado ("0"). Só deste aparelho. */
     const val SOUND = "local.sound"
+    /** Banca/concurso em foco na aba Revisar (vazio = todas). Sincroniza: o foco vale no PC e no celular. */
+    const val CARD_BOARD = "cards.board"
     const val LOCAL_PREFIX = "local."
 }
 
