@@ -9,6 +9,7 @@ import dev.joaosnet.omniflash.core.data.db.Card
 import dev.joaosnet.omniflash.core.data.db.OmniDatabase
 import dev.joaosnet.omniflash.core.data.db.Review_log
 import dev.joaosnet.omniflash.core.domain.cards.ErrorCardBuilder
+import dev.joaosnet.omniflash.core.domain.cards.FinalReview
 import dev.joaosnet.omniflash.core.domain.csv.GranCsvParser
 import dev.joaosnet.omniflash.core.domain.game.Gamification
 import dev.joaosnet.omniflash.core.domain.game.ReviewEvent
@@ -61,6 +62,10 @@ class OmniRepository(
         db.reviewLogQueries.selectAll().asFlow().mapToList(io)
             .map { rows -> rows.map { ReviewEvent(LocalDate.parse(it.review_date), it.correct != 0L) } }
 
+    /** Cards já revisados no dia (saem da fila da revisão final até amanhã). */
+    fun observeReviewedOn(date: LocalDate): Flow<Set<String>> =
+        db.reviewLogQueries.selectCardIdsOn(date.toString()).asFlow().mapToList(io).map { it.toSet() }
+
     fun today(): LocalDate = Belem.today(clock)
 
     suspend fun importCsv(files: List<CsvFile>): ImportSummary = withContext(io) {
@@ -89,14 +94,17 @@ class OmniRepository(
         )
     }
 
-    /** Revisão de um card: arrastar para a direita = acertei, para a esquerda = errei. */
+    /**
+     * Revisão de um card: arrastar para a direita = acertei, para a esquerda = errei.
+     * Card adiantado (revisão final) acertado mantém a agenda; o resto segue o SM-2.
+     */
     suspend fun review(cardId: String, correct: Boolean) = withContext(io) {
         val row = db.cardQueries.selectById(cardId).executeAsOneOrNull() ?: return@withContext
         val card = row.toDomain()
         val now = clock.now().toEpochMilliseconds()
         val today = today()
         val quality = if (correct) Sm2.QUALITY_RIGHT else Sm2.QUALITY_WRONG
-        val updated = card.copy(srs = Sm2.review(card.srs, quality, today), updatedAtMillis = now)
+        val updated = card.copy(srs = FinalReview.grade(card.srs, correct, today), updatedAtMillis = now)
         db.transaction {
             db.cardQueries.upsert(updated.toRow())
             db.reviewLogQueries.insert(

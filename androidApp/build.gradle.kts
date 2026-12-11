@@ -24,8 +24,8 @@ android {
         applicationId = "dev.joaosnet.omniflash"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 7
-        versionName = "0.4.3"
+        versionCode = 8
+        versionName = "0.5.0"
     }
 
     signingConfigs {

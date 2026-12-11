@@ -56,6 +56,19 @@ class OmniRepositoryTest {
     }
 
     @Test
+    fun revisaoFinalAdiantadaNaoInflaAAgendaEMarcaComoFeitoHoje() = runTest {
+        val repo = repo()
+        repo.importCsv(listOf(csv))
+        repo.review("gran-111", correct = true) // vence amanhã (21/01)
+        val before = repo.observeCards().first().first { it.id == "gran-111" }.srs
+        repo.review("gran-111", correct = true) // adiantado: agenda igual
+        assertEquals(before, repo.observeCards().first().first { it.id == "gran-111" }.srs)
+        assertEquals(setOf("gran-111"), repo.observeReviewedOn(LocalDate(2026, 1, 20)).first())
+        assertEquals(emptySet(), repo.observeReviewedOn(LocalDate(2026, 1, 21)).first())
+        assertEquals(2, repo.observeReviewEvents().first().size) // as duas revisões contam XP
+    }
+
+    @Test
     fun csvInvalidoViraAvisoSemQuebrar() = runTest {
         val summary = repo().importCsv(listOf(CsvFile("ruim.csv", "a,b\n1,2")))
         assertEquals(1, summary.errors.size)

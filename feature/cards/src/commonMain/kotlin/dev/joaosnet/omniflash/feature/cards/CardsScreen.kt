@@ -53,6 +53,8 @@ import dev.joaosnet.omniflash.core.data.observeSettings
 import dev.joaosnet.omniflash.core.data.setSetting
 import dev.joaosnet.omniflash.core.data.Settings
 import dev.joaosnet.omniflash.core.domain.cards.CardFilter
+import dev.joaosnet.omniflash.core.domain.cards.FinalReview
+import kotlinx.datetime.LocalDate
 import dev.joaosnet.omniflash.core.designsystem.Bar
 import dev.joaosnet.omniflash.core.designsystem.KeyCommand
 import dev.joaosnet.omniflash.core.designsystem.LocalHasKeyboard
@@ -90,6 +92,14 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, game: GameSta
     val cards = CardFilter.apply(all, board, discipline)
     val due = cards.filter { it.isDue(today) }
     fun dueIn(option: List<ErrorCard>) = option.count { it.isDue(today) }
+    // Revisão final: todos os erros do filtro (não só os de hoje), do mais fraco ao mais firme.
+    val reviewedToday by remember { repository.observeReviewedOn(today) }.collectAsState(initial = emptySet())
+    val examDate = settings[Settings.EXAM_DATE]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val daysLeft = FinalReview.daysToExam(examDate, today)
+    val finalWeek = FinalReview.isFinalWeek(examDate, today)
+    var finalMode by remember { mutableStateOf(false) }
+    val finalQueue = FinalReview.queue(cards, reviewedToday)
+    val ahead = finalQueue.count { !it.isDue(today) }
 
     fun runImport(read: suspend () -> List<CsvFile>) {
         if (busy) return
@@ -166,10 +176,47 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, game: GameSta
         }
 
         item {
-            SectionTitle(if (due.isEmpty()) "Revisão de hoje" else "Revisão de hoje · ${due.size} card(s)")
-            val current = due.firstOrNull()
+            SectionTitle(
+                when {
+                    finalMode -> "⚡ Revisão final · ${finalQueue.size} card(s)"
+                    due.isEmpty() -> "Revisão de hoje"
+                    else -> "Revisão de hoje · ${due.size} card(s)"
+                },
+            )
+            if (finalMode) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        listOfNotNull(
+                            daysLeft?.let { if (it == 0) "Prova hoje" else "Faltam $it dia(s) para a prova" },
+                            "do erro mais fraco ao mais firme",
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { finalMode = false }) { Text("Voltar à de hoje") }
+                }
+            } else if (loaded != null && ahead > 0 && (finalWeek || due.isEmpty())) {
+                val label = if (finalWeek) "⚡ Revisão final: ${finalQueue.size} erro(s) antes da prova"
+                else "🔁 Adiantar: rever os ${finalQueue.size} erro(s)"
+                if (finalWeek) {
+                    Button(
+                        onClick = { finalMode = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = OmniColors.Fire),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    ) { Text(label, fontWeight = FontWeight.Bold) }
+                } else {
+                    OutlinedButton(onClick = { finalMode = true }, modifier = Modifier.padding(bottom = 8.dp)) { Text(label) }
+                }
+            }
+            val current = if (finalMode) finalQueue.firstOrNull() else due.firstOrNull()
             when {
                 loaded == null -> Text("Carregando…", style = MaterialTheme.typography.bodyLarge)
+                finalMode && current == null -> Text(
+                    if (finalWeek) "Revisão final completa 🎉 Todos os erros deste filtro passaram hoje. Boa prova! 🎯"
+                    else "Tudo adiantado 🎉 Todos os erros deste filtro passaram hoje.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
                 current == null -> Text(
                     if (all.isEmpty()) "Importe o CSV do Gran ou anote um erro para transformar seus erros em cards."
                     else if (dueIn(all) > 0) "Nada deste filtro para hoje 🎉 Ainda há ${dueIn(all)} card(s) em outras bancas ou matérias."

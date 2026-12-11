@@ -39,6 +39,10 @@ Cada etapa só é publicada se compilar e os testes passarem.
 - [x] Revisar: filtro por banca/concurso (salvo e sincronizado) combinado com o de matéria, com cards para hoje em cada opção
 - [x] Histórico sem banca usa o concurso (ex.: simulados) para o filtro
 
+## ✅ v0.5.0: revisão final antes da prova (11/12/2026)
+- [x] Revisar: botão ⚡ Revisão final na semana da prova (ou 🔁 Adiantar quando acabam os cards do dia) passa por todos os erros do filtro, do mais fraco ao mais firme
+- [x] Acertar um card antes da hora não infla a agenda do SM-2; errar volta para amanhã; card revisado hoje sai da fila
+
 ## 1. Flashcards
 - [ ] Guardar a sessão do simulado no card (hoje só o concurso entra, no lugar da banca)
 - [ ] Avaliar FSRS no lugar do SM-2 (mesma interface `Sm2.review`)
@@ -63,7 +67,7 @@ Cada etapa só é publicada se compilar e os testes passarem.
 
 ## 6. Progresso e gamificação
 - [ ] Gráfico de acertos por dia e por matéria
-- [ ] Atualizar o app do Windows sozinho (hoje: aviso + baixar o zip)
+- [x] Atualizar o app do Windows sozinho (v0.4.3: botão Atualizar troca os arquivos e reabre)
 
 ## Depois
 - [ ] Web (Compose/Wasm), só se sair barato
