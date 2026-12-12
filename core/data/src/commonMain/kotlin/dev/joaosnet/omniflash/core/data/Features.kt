@@ -145,6 +145,8 @@ object Settings {
     const val CARD_BOARD = "cards.board"
     /** Versão que João mandou deixar para depois: o aviso some até sair uma mais nova. Só deste aparelho. */
     const val UPDATE_SKIPPED = "local.update.skipped"
+    /** Trava de leitura da Dungeon em Português sem armadilha, em segundos (10 a 20). Só deste aparelho. */
+    const val DUNGEON_READ_LOCK = "local.dungeon.readlock"
     const val LOCAL_PREFIX = "local."
 }
 

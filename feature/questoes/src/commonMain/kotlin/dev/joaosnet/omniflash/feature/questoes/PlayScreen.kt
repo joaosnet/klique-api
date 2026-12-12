@@ -64,6 +64,8 @@ data class Match(
     /** Recorde da sobrevivência antes desta partida. */
     val bestBefore: Int = 0,
     val saved: Boolean = false,
+    /** Preenchido só na Dungeon da Aprovação. */
+    val dungeon: DungeonState? = null,
 )
 
 private enum class OptionState { NORMAL, RIGHT, WRONG, DIM }
@@ -96,6 +98,7 @@ fun PlayScreen(
             QuizMode.FASE -> if (s.won) feedback.big(Sfx.CHEST) else feedback.play(Sfx.BOSS_LOSE)
             QuizMode.SOBREVIVENCIA -> if (s.correct > m.bestBefore) feedback.big(Sfx.LEVEL_UP) else feedback.play(Sfx.BOSS_LOSE)
             QuizMode.REVISAO -> if (s.correct > 0) feedback.big(Sfx.CHEST)
+            QuizMode.DUNGEON -> Unit
         }
     }
 
@@ -343,6 +346,7 @@ private fun EndPanel(match: Match, onExit: () -> Unit, onAgain: () -> Unit, next
                     style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                 )
             }
+            QuizMode.DUNGEON -> Unit
         }
         Text(
             "Acertos: ${s.correct}/${s.answered} · melhor combo x${s.bestCombo} · +$xp XP pelas respostas",

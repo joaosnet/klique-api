@@ -18,7 +18,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-const val DESKTOP_VERSION = "0.5.1"
+const val DESKTOP_VERSION = "0.5.2"
 
 /** Arquivo omniflash-sync.json numa pasta do Google Drive espelhada no PC (pasta só do app). */
 class DesktopSyncTarget(private val dir: File?) : SyncTarget {

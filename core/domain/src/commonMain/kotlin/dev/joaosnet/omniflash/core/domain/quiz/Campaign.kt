@@ -14,6 +14,7 @@ enum class QuizMode(val key: String, val label: String) {
     CHEFE("chefe", "Chefão do mundo"),
     SOBREVIVENCIA("sobrevivencia", "Sobrevivência"),
     REVISAO("revisao", "Revisão de erros"),
+    DUNGEON("dungeon", "Dungeon da Aprovação"),
     ;
 
     companion object {
@@ -338,6 +339,6 @@ data class QuizSession(
         get() = when (plan.mode) {
             QuizMode.FASE -> stars > 0
             QuizMode.CHEFE -> answered > 0 && correct >= Campaigns.bossNeeded(total)
-            QuizMode.SOBREVIVENCIA, QuizMode.REVISAO -> correct > 0
+            QuizMode.SOBREVIVENCIA, QuizMode.REVISAO, QuizMode.DUNGEON -> correct > 0
         }
 }

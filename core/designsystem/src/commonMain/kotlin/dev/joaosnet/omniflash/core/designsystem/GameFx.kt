@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import dev.joaosnet.omniflash.core.domain.game.Sfx
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.math.PI
@@ -44,6 +45,21 @@ class Feedback(private val fx: GameFx, private val haptic: (HapticFeedbackType) 
     fun tap() = haptic(HapticFeedbackType.SegmentTick)
     fun big(sfx: Sfx) { fx.play(sfx); fx.celebrate(); haptic(HapticFeedbackType.LongPress) }
     fun play(sfx: Sfx) = fx.play(sfx)
+
+    /** Erro crítico (pressa ou Certeza errada): som de erro e vibração dupla pesada. */
+    suspend fun critical() {
+        fx.play(Sfx.WRONG)
+        haptic(HapticFeedbackType.Reject)
+        delay(110)
+        haptic(HapticFeedbackType.LongPress)
+    }
+
+    /** Defesa Perfeita: vibração dupla suave. */
+    suspend fun softDouble() {
+        haptic(HapticFeedbackType.ToggleOn)
+        delay(90)
+        haptic(HapticFeedbackType.ToggleOn)
+    }
 }
 
 @Composable

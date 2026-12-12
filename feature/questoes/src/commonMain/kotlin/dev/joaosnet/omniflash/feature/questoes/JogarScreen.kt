@@ -53,8 +53,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.joaosnet.omniflash.core.data.OmniRepository
 import dev.joaosnet.omniflash.core.data.QuizData
+import dev.joaosnet.omniflash.core.data.Settings
 import dev.joaosnet.omniflash.core.data.newRunId
 import dev.joaosnet.omniflash.core.data.observeQuiz
+import dev.joaosnet.omniflash.core.data.observeSettings
+import dev.joaosnet.omniflash.core.data.setSetting
+import dev.joaosnet.omniflash.core.domain.dungeon.Brake
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import dev.joaosnet.omniflash.core.designsystem.OmniColors
 import dev.joaosnet.omniflash.core.designsystem.SectionTitle
 import dev.joaosnet.omniflash.core.domain.quiz.Campaigns
@@ -85,7 +91,26 @@ fun JogarScreen(repository: OmniRepository, match: Match?, onMatch: (Match?) -> 
         onMatch(repository.newMatch(plan, data?.campaign?.survivalBest ?: 0))
     }
 
+    val settings by remember { repository.observeSettings() }.collectAsState(initial = emptyMap())
+    val readLock = settings[Settings.DUNGEON_READ_LOCK]?.toIntOrNull()?.coerceIn(Brake.READ_LOCK_MIN, 20) ?: Brake.READ_LOCK_DEFAULT
+    val scope = rememberCoroutineScope()
+
+    fun startDungeon(rooms: Int, worldId: String?) {
+        val d = data ?: return
+        onMatch(repository.newDungeon(d.questions, d.attempts, rooms, worldId, readLock))
+    }
+
     when {
+        match != null && match.dungeon != null -> {
+            val st: DungeonState = match.dungeon
+            DungeonScreen(
+                repository, match,
+                onChange = { onMatch(it) },
+                onExit = { onMatch(null) },
+                onAgain = { startDungeon(st.rooms, st.worldId) },
+                modifier = modifier,
+            )
+        }
         match != null -> {
             val plan = match.session.plan
             val d = data
@@ -101,6 +126,7 @@ fun JogarScreen(repository: OmniRepository, match: Match?, onMatch: (Match?) -> 
                             QuizMode.CHEFE -> d?.campaign?.world(plan.stage)?.let { QuizPlans.boss(it, d.attempts) }
                             QuizMode.SOBREVIVENCIA -> d?.let { QuizPlans.survival(it.questions, it.attempts) }
                             QuizMode.REVISAO -> d?.let { QuizPlans.review(it.campaign) }
+                            QuizMode.DUNGEON -> null
                         },
                     )
                 },
@@ -114,14 +140,29 @@ fun JogarScreen(repository: OmniRepository, match: Match?, onMatch: (Match?) -> 
             TextButton(onClick = { timed = false }, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) { Text("← Voltar ao mapa") }
             QuestoesScreen(repository, Modifier.weight(1f))
         }
-        else -> CampaignMap(data, onStart = ::start, onTimed = { timed = true }, modifier = modifier)
+        else -> CampaignMap(
+            data, onStart = ::start, onTimed = { timed = true },
+            readLock = readLock,
+            onReadLock = { n -> scope.launch { runCatching { repository.setSetting(Settings.DUNGEON_READ_LOCK, "$n") } } },
+            onDungeon = ::startDungeon,
+            modifier = modifier,
+        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CampaignMap(data: QuizData?, onStart: (QuizPlan?) -> Unit, onTimed: () -> Unit, modifier: Modifier = Modifier) {
+private fun CampaignMap(
+    data: QuizData?,
+    onStart: (QuizPlan?) -> Unit,
+    onTimed: () -> Unit,
+    readLock: Int,
+    onReadLock: (Int) -> Unit,
+    onDungeon: (rooms: Int, worldId: String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var worldId by rememberSaveable { mutableStateOf<String?>(null) }
+    var dungeonSetup by rememberSaveable { mutableStateOf(false) }
     if (data == null) {
         Text("Abrindo o mapa…", modifier.padding(16.dp))
         return
@@ -143,6 +184,10 @@ private fun CampaignMap(data: QuizData?, onStart: (QuizPlan?) -> Unit, onTimed: 
         if (c.isEmpty) item { EmptyCard() }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ModeCard(
+                    "🏰", "Dungeon da Aprovação", "HP, escudo, apostas e freio anti-pressa",
+                    enabled = !c.isEmpty, highlight = !c.isEmpty,
+                ) { dungeonSetup = !dungeonSetup }
                 ModeCard("❤️", "Sobrevivência", "${Campaigns.SURVIVAL_LIVES} vidas · recorde ${c.survivalBest}", enabled = !c.isEmpty) {
                     onStart(QuizPlans.survival(data.questions, data.attempts))
                 }
@@ -151,6 +196,17 @@ private fun CampaignMap(data: QuizData?, onStart: (QuizPlan?) -> Unit, onTimed: 
                     onStart(QuizPlans.review(c))
                 }
                 ModeCard("⏱️", "Rodada cronometrada", "questões do Gran, no tempo da prova", enabled = true, onClick = onTimed)
+            }
+        }
+        if (dungeonSetup && !c.isEmpty) {
+            item(key = "dungeon-setup") {
+                DungeonSetup(
+                    worlds = c.worlds.map { it.id to "${it.hero.emoji} ${it.subject}" },
+                    readLock = readLock,
+                    onReadLock = onReadLock,
+                    onStart = onDungeon,
+                    onClose = { dungeonSetup = false },
+                )
             }
         }
         if (world != null) {
