@@ -101,12 +101,14 @@ private fun Exam_round.toDomain() = RoundResult(
 /** Erro anotado à mão (simulado, livro, prova antiga): vira card e entra na revisão amanhã. */
 suspend fun OmniRepository.addManualCard(
     discipline: String, subject: String, board: String, cause: String, rule: String, link: String,
+    /** Autópsia da Dungeon: liga o card à questão (o Boss fica um só e a regra volta pré-preenchida). */
+    questionId: String = "",
 ) = withContext(io) {
     val now = clock.now().toEpochMilliseconds()
     val today = today()
     val card = ErrorCard(
         id = "manual-$now-${Random.nextInt(1_000)}",
-        questionId = "",
+        questionId = questionId,
         discipline = discipline.trim().ifBlank { "Sem matéria" },
         subject = subject.trim(),
         board = board.trim(),

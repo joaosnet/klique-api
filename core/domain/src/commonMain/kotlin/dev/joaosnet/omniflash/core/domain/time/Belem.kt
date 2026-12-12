@@ -22,4 +22,6 @@ object Belem {
         LocalDateTime(date, time).toInstant(TimeZone.UTC).toLocalDateTime(zone)
 
     fun today(clock: Clock = Clock.System): LocalDate = clock.todayIn(zone)
+
+    fun timeNow(clock: Clock = Clock.System): LocalTime = clock.now().toLocalDateTime(zone).time
 }

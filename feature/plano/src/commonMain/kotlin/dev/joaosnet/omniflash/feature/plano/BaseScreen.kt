@@ -39,7 +39,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.joaosnet.omniflash.core.data.OmniRepository
+import dev.joaosnet.omniflash.core.data.DungeonSettings
 import dev.joaosnet.omniflash.core.data.goalId
+import dev.joaosnet.omniflash.core.data.observeDungeonHome
+import dev.joaosnet.omniflash.core.data.setSetting
 import dev.joaosnet.omniflash.core.data.observeChecks
 import dev.joaosnet.omniflash.core.data.observePlanDay
 import dev.joaosnet.omniflash.core.data.observeQuiz
@@ -80,6 +83,7 @@ fun BaseScreen(
     val scope = rememberCoroutineScope()
     val feedback = rememberFeedback()
     var editingDate by remember { mutableStateOf(false) }
+    val home by remember { repository.observeDungeonHome() }.collectAsState(initial = null)
 
     val campaign = quiz?.campaign
     val nextPhase = campaign?.nextPhase
@@ -144,6 +148,11 @@ fun BaseScreen(
                         }
                     }
                 }
+            }
+        }
+        item(key = "dungeon") {
+            home?.let { h ->
+                DungeonPanel(h) { g -> scope.launch { runCatching { repository.setSetting(DungeonSettings.WEEKLY_GOAL, "$g") } } }
             }
         }
         if (dueQuestions > 0 || dueCards > 0) {

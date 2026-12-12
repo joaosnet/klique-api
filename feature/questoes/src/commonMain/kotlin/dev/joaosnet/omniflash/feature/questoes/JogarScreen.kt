@@ -61,6 +61,11 @@ import dev.joaosnet.omniflash.core.data.observeQuiz
 import dev.joaosnet.omniflash.core.data.observeSettings
 import dev.joaosnet.omniflash.core.data.setSetting
 import dev.joaosnet.omniflash.core.domain.dungeon.Brake
+import dev.joaosnet.omniflash.core.domain.dungeon.BossLives
+import dev.joaosnet.omniflash.core.domain.dungeon.ExamCampaign
+import dev.joaosnet.omniflash.core.domain.dungeon.ExamSize
+import dev.joaosnet.omniflash.core.data.DungeonSettings
+import dev.joaosnet.omniflash.core.data.observeBosses
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import dev.joaosnet.omniflash.core.designsystem.OmniColors
@@ -97,9 +102,23 @@ fun JogarScreen(repository: OmniRepository, match: Match?, onMatch: (Match?) -> 
     val readLock = settings[Settings.DUNGEON_READ_LOCK]?.toIntOrNull()?.coerceIn(Brake.READ_LOCK_MIN, 20) ?: Brake.READ_LOCK_DEFAULT
     val scope = rememberCoroutineScope()
 
+    val bosses by remember { repository.observeBosses() }.collectAsState(initial = emptyList())
+    val cards by remember { repository.observeCards() }.collectAsState(initial = emptyList())
+
     fun startDungeon(rooms: Int, worldId: String?) {
         val d = data ?: return
-        onMatch(repository.newDungeon(d.questions, d.attempts, rooms, worldId, readLock))
+        onMatch(repository.newDungeon(d.questions, d.attempts, rooms, worldId, readLock, bosses))
+    }
+
+    fun startRush() {
+        val d = data ?: return
+        onMatch(repository.newBossRush(d.questions, cards, bosses, readLock))
+    }
+
+    fun startCampaign(campaign: ExamCampaign, size: ExamSize) {
+        val d = data ?: return
+        scope.launch { runCatching { repository.setSetting(DungeonSettings.CAMPAIGN, campaign.id) } }
+        onMatch(repository.newCampaign(d.questions, d.attempts, campaign, size, bosses, readLock))
     }
 
     when {
@@ -109,7 +128,13 @@ fun JogarScreen(repository: OmniRepository, match: Match?, onMatch: (Match?) -> 
                 repository, match,
                 onChange = { onMatch(it) },
                 onExit = { onMatch(null) },
-                onAgain = { startDungeon(st.rooms, st.worldId) },
+                onAgain = {
+                    when (st.kind) {
+                        RunKind.RAPIDA -> startDungeon(st.rooms, st.worldId)
+                        RunKind.BOSS_RUSH -> startRush()
+                        RunKind.CAMPANHA -> st.campaign?.let { startCampaign(it, st.size) }
+                    }
+                },
                 modifier = modifier,
             )
         }
@@ -147,6 +172,10 @@ fun JogarScreen(repository: OmniRepository, match: Match?, onMatch: (Match?) -> 
             readLock = readLock,
             onReadLock = { n -> scope.launch { runCatching { repository.setSetting(Settings.DUNGEON_READ_LOCK, "$n") } } },
             onDungeon = ::startDungeon,
+            bossesDue = BossLives.rushQueue(bosses, repository.today(), Int.MAX_VALUE).size,
+            reincidentes = bosses.count { it.reincidente && !it.purified },
+            onRush = ::startRush,
+            onCampaign = ::startCampaign,
             modifier = modifier,
         )
     }
@@ -161,10 +190,15 @@ private fun CampaignMap(
     readLock: Int,
     onReadLock: (Int) -> Unit,
     onDungeon: (rooms: Int, worldId: String?) -> Unit,
+    bossesDue: Int,
+    reincidentes: Int,
+    onRush: () -> Unit,
+    onCampaign: (ExamCampaign, ExamSize) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var worldId by rememberSaveable { mutableStateOf<String?>(null) }
     var dungeonSetup by rememberSaveable { mutableStateOf(false) }
+    var campaignSetup by rememberSaveable { mutableStateOf(false) }
     if (data == null) {
         Text("Abrindo o mapa…", modifier.padding(16.dp))
         return
@@ -175,7 +209,7 @@ private fun CampaignMap(
 
     val list = rememberLazyListState()
     // O painel da Dungeon abre logo abaixo dos cartões: rola até ele para não ficar escondido.
-    LaunchedEffect(dungeonSetup) { if (dungeonSetup && !c.isEmpty) list.animateScrollToItem(2) }
+    LaunchedEffect(dungeonSetup, campaignSetup) { if ((dungeonSetup || campaignSetup) && !c.isEmpty) list.animateScrollToItem(2) }
     LazyColumn(modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("Campanha")
@@ -192,7 +226,16 @@ private fun CampaignMap(
                 ModeCard(
                     "🏰", "Dungeon da Aprovação", "HP, escudo, apostas e freio anti-pressa",
                     enabled = !c.isEmpty, highlight = !c.isEmpty,
-                ) { dungeonSetup = !dungeonSetup }
+                ) { dungeonSetup = !dungeonSetup; campaignSetup = false }
+                ModeCard(
+                    "👹", "Boss Rush",
+                    if (bossesDue > 0) "$bossesDue Bosses vencem hoje" + (if (reincidentes > 0) " · $reincidentes REINCIDENTE" else "") else "nenhum Boss vence hoje ✓",
+                    enabled = bossesDue > 0, highlight = bossesDue > 0, onClick = onRush,
+                )
+                ModeCard(
+                    "🎓", "Campanha de prova", "ALEPA, SEFAZ-AL ou TCE-GO no formato da banca",
+                    enabled = !c.isEmpty,
+                ) { campaignSetup = !campaignSetup; dungeonSetup = false }
                 ModeCard("❤️", "Sobrevivência", "${Campaigns.SURVIVAL_LIVES} vidas · recorde ${c.survivalBest}", enabled = !c.isEmpty) {
                     onStart(QuizPlans.survival(data.questions, data.attempts))
                 }
@@ -213,6 +256,9 @@ private fun CampaignMap(
                     onClose = { dungeonSetup = false },
                 )
             }
+        }
+        if (campaignSetup && !c.isEmpty) {
+            item(key = "campaign-setup") { CampaignSetup(onStart = onCampaign, onClose = { campaignSetup = false }) }
         }
         if (world != null) {
             item {

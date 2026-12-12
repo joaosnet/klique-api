@@ -59,6 +59,7 @@ import dev.joaosnet.omniflash.core.data.GranCsvSource
 import dev.joaosnet.omniflash.core.data.OmniRepository
 import dev.joaosnet.omniflash.core.data.PlanNoteSource
 import dev.joaosnet.omniflash.core.data.QuestionNoteSource
+import dev.joaosnet.omniflash.core.data.importObsidianCards
 import dev.joaosnet.omniflash.core.data.importQuestionNotes
 import dev.joaosnet.omniflash.core.data.Settings
 import dev.joaosnet.omniflash.core.data.SyncTarget
@@ -146,6 +147,8 @@ fun OmniFlashApp(
     planNote: PlanNoteSource? = null,
     /** Notas com questões de treino (só no PC; o celular recebe pela sincronização). */
     questionNotes: QuestionNoteSource? = null,
+    /** Notas "Cartões de erros" do Obsidian (só no PC, só leitura). */
+    cardNotes: QuestionNoteSource? = null,
     darkTheme: Boolean? = null,
     keyCommands: Flow<KeyCommand> = emptyFlow(),
     hasKeyboard: Boolean = false,
@@ -189,6 +192,10 @@ fun OmniFlashApp(
                 questionNotes?.let { notes ->
                     bootMessage = "Lendo as questões das notas…"
                     runCatching { repository.importQuestionNotes(notes.read()) }
+                }
+                cardNotes?.let { notes ->
+                    bootMessage = "Chamando os Bosses dos cartões…"
+                    runCatching { repository.importObsidianCards(notes.read()) }
                 }
             }
             withTimeoutOrNull(3_000) { imports.join() }

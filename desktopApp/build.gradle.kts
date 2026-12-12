@@ -24,7 +24,7 @@ compose.desktop {
             // Formatos de instalador ficam declarados, mas o app é distribuído como pasta portátil (zip).
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "OmniFlash"
-            packageVersion = "0.5.3"
+            packageVersion = "0.6.0"
             description = "OmniFlash: seus erros viram nível"
             vendor = "joaosnet"
             modules("java.instrument", "java.sql", "java.naming", "jdk.unsupported")

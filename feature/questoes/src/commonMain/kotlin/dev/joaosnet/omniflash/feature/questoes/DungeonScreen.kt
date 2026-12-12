@@ -56,11 +56,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.collectAsState
 import dev.joaosnet.omniflash.core.data.OmniRepository
+import dev.joaosnet.omniflash.core.data.RoomRecord
 import dev.joaosnet.omniflash.core.data.addManualCard
+import dev.joaosnet.omniflash.core.data.editCard
 import dev.joaosnet.omniflash.core.data.newRunId
 import dev.joaosnet.omniflash.core.data.saveAttempt
+import dev.joaosnet.omniflash.core.data.saveDungeonRoom
 import dev.joaosnet.omniflash.core.data.saveRun
+import dev.joaosnet.omniflash.core.domain.dungeon.BossLives
+import dev.joaosnet.omniflash.core.domain.dungeon.BossSource
+import dev.joaosnet.omniflash.core.domain.dungeon.CampaignResult
+import dev.joaosnet.omniflash.core.domain.dungeon.CampaignRoom
+import dev.joaosnet.omniflash.core.domain.dungeon.ErrorBoss
+import dev.joaosnet.omniflash.core.domain.dungeon.ExamCampaign
+import dev.joaosnet.omniflash.core.domain.dungeon.ExamCampaigns
+import dev.joaosnet.omniflash.core.domain.dungeon.ExamSize
 import dev.joaosnet.omniflash.core.designsystem.KeyCommand
 import dev.joaosnet.omniflash.core.designsystem.LocalHasKeyboard
 import dev.joaosnet.omniflash.core.designsystem.LocalKeyCommands
@@ -97,6 +109,23 @@ data class DungeonState(
     val roomStartMillis: Long,
     val selected: Int? = null,
     val struck: Set<Int> = emptySet(),
+    val kind: RunKind = RunKind.RAPIDA,
+    val campaign: ExamCampaign? = null,
+    val size: ExamSize = ExamSize.METADE,
+    /** Salas da Campanha, na mesma ordem das questões da sessão. */
+    val campaignRooms: List<CampaignRoom> = emptyList(),
+    val results: List<CampaignResult> = emptyList(),
+    val tiPlanned: Int = 0,
+    /** Buff Despertar (+25% de pontos) ativo nesta Run. */
+    val buff: Boolean = false,
+    /** Bosses vivos quando a Run começou, atualizados a cada sala. */
+    val bosses: Map<String, ErrorBoss> = emptyMap(),
+    /** Ids das salas que são cards (autoavaliação). */
+    val cardRooms: Set<String> = emptySet(),
+    val ruleShown: Boolean = false,
+    val encounter: BossEncounter? = null,
+    val blows: Int = 0,
+    val purifiedNow: Int = 0,
 )
 
 @OptIn(ExperimentalTime::class)
@@ -105,13 +134,16 @@ internal fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 /** Run Rápida nova: salas fracas e novas primeiro, 50 HP. */
 fun OmniRepository.newDungeon(
     questions: List<Question>, attempts: List<QuestionAttempt>, rooms: Int, worldId: String?, readLock: Int,
+    bosses: List<ErrorBoss> = emptyList(),
 ): Match? {
     val list = Dungeon.quickRooms(questions, attempts, rooms, worldId)
     if (list.isEmpty()) return null
     val plan = QuizPlan(QuizMode.DUNGEON, "rapida", "🏰 Dungeon · Run Rápida (${list.size} salas)", list)
     return Match(
         newRunId(), QuizSession(plan),
-        dungeon = DungeonState(DungeonRun(Dungeon.QUICK_HP), rooms, worldId, readLock, nowMillis()),
+        dungeon = DungeonState(
+            DungeonRun(Dungeon.QUICK_HP), rooms, worldId, readLock, nowMillis(), bosses = bosses.associateBy { it.key },
+        ),
     )
 }
 
@@ -130,20 +162,41 @@ fun DungeonScreen(
     val keys = LocalKeyCommands.current
     val current by rememberUpdatedState(match)
     val change by rememberUpdatedState(onChange)
+    val cardsFlow = remember(repository) { repository.observeCards() }
+    val cards by cardsFlow.collectAsState(emptyList())
+
+    /** Boss desta sala depois do encontro; conta golpes e purificações. */
+    fun bossStep(st: DungeonState, q: Question, won: Boolean, source: BossSource): DungeonState {
+        val before = st.bosses[q.id]
+        val after = BossLives.after(before, q.id, q.subject, q.topic, source, repository.today(), won)
+        val blow = before != null && after != null && after.lives < before.lives
+        val purified = blow && after.purified
+        if (purified) feedback.big(Sfx.BOSS_WIN)
+        return st.copy(
+            bosses = if (after != null) st.bosses + (q.id to after) else st.bosses,
+            encounter = BossEncounter(before, after),
+            blows = st.blows + if (blow) 1 else 0,
+            purifiedNow = st.purifiedNow + if (purified) 1 else 0,
+        )
+    }
 
     fun confirm(bet: Bet) {
         val m = current
         val st = m.dungeon ?: return
         val s = m.session
         val q = s.current ?: return
-        if (s.revealed || s.finished) return
+        if (s.revealed || s.finished || q.id in st.cardRooms) return
         val option = if (bet == Bet.PULAR) -1 else st.selected ?: return
         val elapsed = ((nowMillis() - st.roomStartMillis) / 1000).toInt()
-        val lock = Brake.lockSeconds(q.subject, Traps.has(textOf(q)), st.readLock)
+        val trap = Traps.has(textOf(q))
+        val lock = Brake.lockSeconds(q.subject, trap, st.readLock)
         if (bet != Bet.PULAR && elapsed < lock) return
         val after = s.answer(option)
         val correct = if (bet == Bet.PULAR) null else after.lastCorrect
-        val run = st.run.resolve(Room(q.subject, bet, correct, elapsed, st.struck.size, q.options.size))
+        val info = st.roomInfo(s.index)
+        val damage = if (st.campaign == ExamCampaign.TCE_GO && info?.ti == true) ExamCampaigns.TI_DAMAGE else 1.0
+        val points = if (st.buff) ExamCampaigns.BUFF_FACTOR else 1.0
+        val run = st.run.resolve(Room(q.subject, bet, correct, elapsed, st.struck.size, q.options.size, damage, points))
         val out = run.last!!
         when {
             correct == true -> feedback.right()
@@ -153,8 +206,38 @@ fun DungeonScreen(
             else -> feedback.tap()
         }
         if (out.enteredSobrevida) feedback.play(Sfx.BOSS_LOSE)
-        change(m.copy(session = after, dungeon = st.copy(run = run)))
-        scope.launch { runCatching { repository.saveAttempt(q, m.runId, QuizMode.DUNGEON, option) } }
+        // Pular manda a questão direto para a fila de Bosses (conta como erro para o Boss).
+        val next = bossStep(st.copy(run = run, results = st.withResult(s.index, correct)), q, correct == true, BossSource.QUESTAO)
+        change(m.copy(session = after, dungeon = next))
+        val record = RoomRecord(
+            m.runId, q.id, st.stage(), q.subject, bet, correct, elapsed, st.struck.size, trap,
+            q.options.size == 2, out.hasty, out.perfectDefense,
+        )
+        scope.launch {
+            runCatching { repository.saveAttempt(q, m.runId, QuizMode.DUNGEON, option) }
+            runCatching { repository.saveDungeonRoom(record) }
+        }
+    }
+
+    /** Sala de card: o jogador diz se venceu; vira revisão do card (mesma fila da aba Revisar). */
+    fun judgeCard(won: Boolean) {
+        val m = current
+        val st = m.dungeon ?: return
+        val s = m.session
+        val q = s.current ?: return
+        if (s.revealed || s.finished || q.id !in st.cardRooms) return
+        val after = s.answer(if (won) q.answer else 1)
+        val run = st.run.resolve(Room(q.subject, Bet.PROVAVEL, won, 999, 0, 0))
+        if (won) feedback.right() else feedback.wrong()
+        change(m.copy(session = after, dungeon = bossStep(st.copy(run = run), q, won, BossSource.CARD)))
+        scope.launch { runCatching { repository.review(q.id, won) } }
+    }
+
+    fun showRule() {
+        val m = current
+        val st = m.dungeon ?: return
+        feedback.tap()
+        change(m.copy(dungeon = st.copy(ruleShown = true)))
     }
 
     fun select(option: Int) {
@@ -182,14 +265,17 @@ fun DungeonScreen(
         val after = m.session.next()
         val finishing = after.finished && !m.saved
         if (finishing) {
-            scope.launch { runCatching { repository.saveRun(m.runId, QuizMode.DUNGEON, "rapida", after.answered, after.correct) } }
-            if (st.run.approved && after.correct >= Dungeon.cutoff(after.total)) feedback.big(Sfx.BOSS_WIN) else feedback.play(Sfx.BOSS_LOSE)
+            scope.launch { runCatching { repository.saveRun(m.runId, QuizMode.DUNGEON, st.stage(), after.answered, after.correct) } }
+            val passed = st.score(after.total)?.passed ?: (after.correct >= Dungeon.cutoff(after.total))
+            if (st.run.approved && passed) feedback.big(Sfx.BOSS_WIN) else feedback.play(Sfx.BOSS_LOSE)
         }
         change(
             m.copy(
                 session = after,
                 saved = m.saved || finishing,
-                dungeon = st.copy(selected = null, struck = emptySet(), roomStartMillis = nowMillis()),
+                dungeon = st.copy(
+                    selected = null, struck = emptySet(), roomStartMillis = nowMillis(), ruleShown = false, encounter = null,
+                ),
             ),
         )
     }
@@ -197,9 +283,10 @@ fun DungeonScreen(
     fun quit() {
         val m = current
         val s = m.session
-        // Sair no meio ainda guarda a Run com o que respondeu.
+        // Sair no meio ainda guarda a Run com o que respondeu (Campanha incompleta fica marcada como parcial).
         if (!m.saved && !s.finished && s.answered > 0) {
-            scope.launch { runCatching { repository.saveRun(m.runId, QuizMode.DUNGEON, "rapida", s.answered, s.correct) } }
+            val stage = m.dungeon?.stage(partial = true) ?: "rapida"
+            scope.launch { runCatching { repository.saveRun(m.runId, QuizMode.DUNGEON, stage, s.answered, s.correct) } }
         }
         onExit()
     }
@@ -208,11 +295,16 @@ fun DungeonScreen(
         keys.collect { cmd ->
             val m = current
             val opt = cmd.option
+            val card = m.session.current?.id?.let { it in m.dungeon?.cardRooms.orEmpty() } == true
             when {
-                opt != null -> select(opt)
+                opt != null -> if (!card) select(opt)
                 cmd == KeyCommand.NEXT || cmd == KeyCommand.FLIP -> {
-                    val wrong = m.session.revealed && m.dungeon?.run?.last?.correct == false
-                    if (!m.session.revealed) confirm(Bet.PROVAVEL) else if (!wrong) advance()
+                    val wrong = !card && m.session.revealed && m.dungeon?.run?.last?.correct == false
+                    when {
+                        card && !m.session.revealed -> if (m.dungeon?.ruleShown != true) showRule()
+                        !m.session.revealed -> confirm(Bet.PROVAVEL)
+                        !wrong -> advance()
+                    }
                 }
                 else -> Unit
             }
@@ -231,15 +323,24 @@ fun DungeonScreen(
             TextButton(onClick = ::quit) { Text(if (s.finished) "Voltar ao mapa" else "Sair") }
         }
         if (s.finished) {
-            DungeonEnd(s, st.run, onExit = onExit, onAgain = onAgain)
+            DungeonEnd(s, st, onExit = onExit, onAgain = onAgain)
         } else {
-            Hud(s, st.run)
+            Hud(s, st)
+            val q = s.current
+            val existing = q?.let { cur -> cards.firstOrNull { it.questionId == cur.id && cur.id.isNotBlank() } }
             RoomPanel(
                 s, st,
+                existingRule = existing?.rule.orEmpty(),
                 onSelect = ::select, onStrike = ::strike, onBet = ::confirm, onNext = ::advance,
+                onReveal = ::showRule, onJudge = ::judgeCard,
                 onAutopsy = { cause, rule ->
-                    val q = s.current
-                    if (q != null) scope.launch { runCatching { repository.addManualCard(q.subject, q.topic, "", cause.label, rule, "") } }
+                    if (q != null) scope.launch {
+                        runCatching {
+                            // Já tem card desse erro: atualiza a regra em vez de criar outro.
+                            if (existing != null) repository.editCard(existing.id, cause.label, rule)
+                            else repository.addManualCard(q.subject, q.topic, "", cause.label, rule, "", questionId = q.id)
+                        }
+                    }
                     advance()
                 },
             )
@@ -252,9 +353,11 @@ private fun textOf(q: Question): String =
     QuestionNoteParser.segments(q.stem).filterNot { it.first }.joinToString("\n") { it.second }
 
 @Composable
-private fun Hud(s: QuizSession, run: DungeonRun) {
+private fun Hud(s: QuizSession, st: DungeonState) {
+    val run = st.run
     val hp by animateFloatAsState(run.hp.toFloat() / run.maxHp, tween(250), label = "hp")
     val needed = Dungeon.cutoff(s.total)
+    val exam = st.score(s.total)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("❤️ ${run.hp}/${run.maxHp}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
@@ -269,11 +372,24 @@ private fun Hud(s: QuizSession, run: DungeonRun) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Sala ${s.index + 1}/${s.total}", style = MaterialTheme.typography.labelMedium)
-            Pill("Corte ${s.correct}/$needed", if (s.correct >= needed) OmniColors.Right else MaterialTheme.colorScheme.primary)
+            when {
+                exam != null -> Pill(exam.headline, if (exam.passed) OmniColors.Right else MaterialTheme.colorScheme.primary)
+                st.kind == RunKind.BOSS_RUSH -> Pill("⚔️ ${st.blows} golpes · ✨ ${st.purifiedNow}", OmniColors.Gold)
+                else -> Pill("Corte ${s.correct}/$needed", if (s.correct >= needed) OmniColors.Right else MaterialTheme.colorScheme.primary)
+            }
             if (run.multiplier > 1.0) Pill("❄️ ${fmt(run.multiplier)}x", OmniColors.Fire)
+            if (st.buff) Pill("☀️ +25%", OmniColors.Gold)
             if (run.sobrevida) Pill("SOBREVIDA · sem selo", OmniColors.Wrong)
             Spacer(Modifier.weight(1f))
             Text("${run.points} pts", style = MaterialTheme.typography.labelMedium, color = OmniColors.Xp, fontWeight = FontWeight.Bold)
+        }
+        if (exam != null) {
+            val ti = if (st.campaign == ExamCampaign.TCE_GO && st.roomInfo(s.index)?.ti == true) " · sala de TI: dano 2x" else ""
+            Text(
+                exam.cutoffLine + ti,
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -289,17 +405,21 @@ private fun fmt(x: Double): String = when (x) {
 private fun RoomPanel(
     s: QuizSession,
     st: DungeonState,
+    existingRule: String,
     onSelect: (Int) -> Unit,
     onStrike: (Int) -> Unit,
     onBet: (Bet) -> Unit,
     onNext: () -> Unit,
+    onReveal: () -> Unit,
+    onJudge: (Boolean) -> Unit,
     onAutopsy: (Cause, String) -> Unit,
 ) {
     val q = s.current ?: return
     val scroll = rememberScrollState()
     LaunchedEffect(s.index) { scroll.scrollTo(0) }
     val hasKeyboard = LocalHasKeyboard.current
-    val trap = remember(q.id) { Traps.has(textOf(q)) }
+    val isCard = q.id in st.cardRooms
+    val trap = remember(q.id) { !isCard && Traps.has(textOf(q)) }
     val out = st.run.last.takeIf { s.revealed }
 
     Column(Modifier.fillMaxSize()) {
@@ -307,6 +427,21 @@ private fun RoomPanel(
         Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        BossLifeBar(st.encounter, st.bosses[q.id], s.revealed)
+        if (isCard) {
+            CardRoom(q, st.ruleShown, s.revealed, onReveal, onJudge)
+            if (s.revealed) {
+                val won = s.lastCorrect == true
+                OutcomeLine(
+                    if (won) "✓ Venceu o Boss do card. +${out?.points ?: 0} pts" else "✗ Perdeu. -${out?.hpDamage ?: 0} HP. O card volta amanhã.",
+                    if (won) OmniColors.Right else OmniColors.Wrong,
+                )
+                Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text((if (s.isLast) "Ver resultado" else "Próximo Boss") + if (hasKeyboard) "  (Enter)" else "", fontWeight = FontWeight.Bold)
+                }
+            }
+            return@Column
+        }
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -367,7 +502,7 @@ private fun RoomPanel(
                         if (o.bet == Bet.CERTEZA) append(" · Excesso de confiança")
                     }
                     null -> if (o.perfectDefense) "🛡️ Defesa Perfeita: +${o.shieldGain} escudo, nota intacta. Resposta: ${q.answerLetter}."
-                    else "🛡️ Pulou. Resposta: ${q.answerLetter}. Ela vai para a Revisão de erros."
+                    else "🛡️ Pulou. Resposta: ${q.answerLetter}. Ela vai direto para a fila de Bosses."
                 }
             }, color = when (out.correct) {
                 true -> OmniColors.Right
@@ -386,7 +521,7 @@ private fun RoomPanel(
                 }
             }
             if (out.correct == false) {
-                Autopsy(q.id, preselect = if (out.hasty) Cause.PRESSA else null, last = s.isLast, onSave = onAutopsy)
+                Autopsy(q.id, preselect = if (out.hasty) Cause.PRESSA else null, rule0 = existingRule, last = s.isLast, onSave = onAutopsy)
             } else {
                 Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Text((if (s.isLast) "Ver resultado" else "Próxima sala") + if (hasKeyboard) "  (Enter)" else "", fontWeight = FontWeight.Bold)
@@ -394,7 +529,7 @@ private fun RoomPanel(
             }
         }
     }
-    if (out == null) BetBar(s.index, q.subject, trap, st, hasKeyboard, onBet)
+    if (out == null && !isCard) BetBar(s.index, q.subject, trap, st, hasKeyboard, onBet)
     }
 }
 
@@ -526,9 +661,9 @@ private fun DungeonOption(
 /** Autópsia em 1 toque: causa + regra de 1 linha, sem sair da sala. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Autopsy(questionId: String, preselect: Cause?, last: Boolean, onSave: (Cause, String) -> Unit) {
+private fun Autopsy(questionId: String, preselect: Cause?, rule0: String, last: Boolean, onSave: (Cause, String) -> Unit) {
     var cause by remember(questionId) { mutableStateOf(preselect) }
-    var rule by remember(questionId) { mutableStateOf("") }
+    var rule by remember(questionId, rule0) { mutableStateOf(rule0) }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -550,7 +685,8 @@ private fun Autopsy(questionId: String, preselect: Cause?, last: Boolean, onSave
                 Text(if (last) "Salvar e ver resultado" else "Salvar e próxima sala", fontWeight = FontWeight.Bold)
             }
             Text(
-                "Vira card na revisão de hoje.",
+                if (rule0.isNotBlank()) "Você já tem card desse erro: a regra veio dele e será atualizada."
+                else "Vira card na revisão e Boss com 3 vidas.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -558,31 +694,52 @@ private fun Autopsy(questionId: String, preselect: Cause?, last: Boolean, onSave
 }
 
 @Composable
-private fun DungeonEnd(s: QuizSession, run: DungeonRun, onExit: () -> Unit, onAgain: () -> Unit) {
+private fun DungeonEnd(s: QuizSession, st: DungeonState, onExit: () -> Unit, onAgain: () -> Unit) {
+    val run = st.run
     val needed = Dungeon.cutoff(s.total)
-    val passed = s.correct >= needed
+    val exam = st.score(s.total)
+    val rush = st.kind == RunKind.BOSS_RUSH
+    val passed = exam?.passed ?: (s.correct >= needed)
     val approved = run.approved && passed
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(if (approved) "🏆" else if (run.sobrevida) "💀" else "🏰", fontSize = 64.sp)
+        Text(if (approved) "🏆" else if (run.sobrevida) "💀" else if (rush) "👹" else "🏰", fontSize = 64.sp)
         Text(
             when {
+                rush && !run.sobrevida -> "Boss Rush concluído"
+                approved && exam != null -> "Aprovado na ${st.campaign?.label}!"
                 approved -> "Run Aprovada!"
                 run.sobrevida -> "Run concluída em Sobrevida"
                 else -> "Abaixo da linha de corte"
             },
-            color = if (approved) OmniColors.Right else OmniColors.Wrong,
+            color = if (approved || (rush && !run.sobrevida)) OmniColors.Right else OmniColors.Wrong,
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
         )
         Text(
-            "Acertos ${s.correct}/${s.total} · corte $needed · ${run.points} pts",
+            when {
+                exam != null -> exam.headline
+                rush -> "⚔️ ${st.blows} golpes · ✨ ${st.purifiedNow} purificados · ${run.points} pts"
+                else -> "Acertos ${s.correct}/${s.total} · corte $needed · ${run.points} pts"
+            },
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
         )
+        if (exam != null) {
+            Text(exam.cutoffLine, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            if (exam.extra.isNotBlank()) Text(exam.extra, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            if (st.size != ExamSize.COMPLETA) {
+                Text(
+                    "Run de ${s.total} salas: linhas de corte proporcionais à prova inteira.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                )
+            }
+        }
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!rush && (st.blows > 0 || st.purifiedNow > 0)) Stat("👹 Golpes em Bosses", "${st.blows} (✨ ${st.purifiedNow} purificados)")
+                if (st.buff) Stat("☀️ Buff Despertar", "+25% de pontos")
                 Stat("❄️ Leituras Frias", "${run.coldReads}")
                 Stat("⚡ Erros por pressa", "${run.hasty}")
                 Stat("🎯 Acerto na Certeza", run.sureAccuracy?.let { "${(it * 100).toInt()}% de ${run.sureTotal} (meta 85%)" } ?: "não apostou")

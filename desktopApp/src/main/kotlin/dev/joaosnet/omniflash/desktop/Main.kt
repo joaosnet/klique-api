@@ -37,6 +37,7 @@ fun main() {
     val sync = SyncController(repository, DesktopSyncTarget(DesktopConfig.syncDir(home)), DesktopPlatform.deviceName)
     val planNote = DesktopPlanNote(DesktopConfig.planNote(home))
     val questionNotes = DesktopQuestionNotes(DesktopConfig.notesDir(home))
+    val cardNotes = desktopCardNotes(DesktopConfig.notesDir(home))
     val memory = WindowMemory(File(home, "window.properties"))
     val saved = memory.load()
     val keys = MutableSharedFlow<KeyCommand>(extraBufferCapacity = 8)
@@ -101,6 +102,7 @@ fun main() {
                     keyCommands = keys,
                     hasKeyboard = true,
                     questionNotes = questionNotes,
+                    cardNotes = cardNotes,
                     chrome = { GameTitleBar(controls, onClose = close) },
                 )
                 ResizeGrip(window, Modifier.align(Alignment.BottomEnd))

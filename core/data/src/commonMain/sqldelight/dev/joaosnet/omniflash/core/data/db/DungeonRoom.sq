@@ -1,0 +1,26 @@
+-- Salas jogadas na Dungeon: aposta, pressa e riscos (atributos CAL e FRE). Só deste aparelho, não sincroniza.
+CREATE TABLE dungeon_room (
+    id TEXT NOT NULL PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    question_id TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    answered_at INTEGER NOT NULL,
+    answer_date TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    bet TEXT NOT NULL,
+    outcome INTEGER NOT NULL,
+    elapsed_s INTEGER NOT NULL,
+    struck INTEGER NOT NULL,
+    trap INTEGER NOT NULL,
+    true_false INTEGER NOT NULL,
+    hasty INTEGER NOT NULL,
+    perfect INTEGER NOT NULL
+);
+
+CREATE INDEX dungeon_room_date ON dungeon_room(answer_date);
+
+selectSince:
+SELECT * FROM dungeon_room WHERE answer_date >= ? ORDER BY answered_at;
+
+insert:
+INSERT OR IGNORE INTO dungeon_room VALUES ?;

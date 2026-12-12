@@ -84,6 +84,10 @@ data class Room(
     /** Alternativas riscadas antes de responder. */
     val struck: Int,
     val optionCount: Int,
+    /** Campanha: TI na FCC (TCE-GO) dói 2x. */
+    val damageFactor: Double = 1.0,
+    /** Buff Despertar: +25% de pontos. */
+    val pointsFactor: Double = 1.0,
 ) {
     /** Certo/Errado (Cebraspe): nota líquida com desconto. */
     val trueFalse: Boolean get() = optionCount == 2
@@ -165,6 +169,7 @@ data class DungeonRun(
         var pts = Dungeon.BASE_POINTS * multiplier
         if (cold) pts *= 1.2
         if (sure) pts *= 2
+        pts *= room.pointsFactor
         val gain = if (cold) minOf(Dungeon.SHIELD_GAIN, Dungeon.MAX_SHIELD - shield).coerceAtLeast(0) else 0
         val cal = if (sure) Dungeon.CAL_SURE_RIGHT else Dungeon.CAL_LIKELY_RIGHT
         val streak = if (cold) coldStreak + 1 else 0
@@ -190,6 +195,7 @@ data class DungeonRun(
         var dmg = Dungeon.BASE_DAMAGE.toDouble()
         if (sure) dmg *= 2
         if (rushed) dmg *= 1.5
+        dmg *= room.damageFactor
         val total = dmg.roundToInt()
         val absorbed = minOf(shield, total)
         val hpLoss = if (sobrevida) 0 else minOf(hp, total - absorbed)

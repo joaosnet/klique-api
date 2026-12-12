@@ -4,6 +4,7 @@ import dev.joaosnet.omniflash.core.data.CsvFile
 import dev.joaosnet.omniflash.core.data.GranCsvSource
 import dev.joaosnet.omniflash.core.data.NoteText
 import dev.joaosnet.omniflash.core.data.QuestionNoteSource
+import dev.joaosnet.omniflash.core.domain.cards.ObsidianCards
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.FileDialog
@@ -64,14 +65,19 @@ class DesktopGranSource(private val granDir: File?) : GranCsvSource {
  * Notas com questões de treino ("> [!answer]") dentro da pasta de concursos. Só leitura: nunca grava nada lá.
  * Pastas "_arquivo*" e ocultas ficam de fora. A ordem das pastas (01-, 02-...) vira a ordem dos mundos.
  */
-class DesktopQuestionNotes(private val dir: File?) : QuestionNoteSource {
+class DesktopQuestionNotes(
+    private val dir: File?,
+    private val keep: (name: String, text: String) -> Boolean = { _, text -> "[!answer" in text },
+) : QuestionNoteSource {
     override suspend fun read(): List<NoteText> = withContext(Dispatchers.IO) {
         val root = dir?.takeIf { it.isDirectory } ?: return@withContext emptyList()
         root.walkTopDown()
             .onEnter { it == root || (!it.name.startsWith("_arquivo") && !it.name.startsWith(".")) }
             .filter { it.isFile && it.extension.equals("md", ignoreCase = true) && it.length() < 2_000_000 }
             .sortedBy { it.relativeTo(root).path.lowercase() }
-            .mapNotNull { f -> runCatching { f.readText(Charsets.UTF_8) }.getOrNull()?.takeIf { "[!answer" in it }?.let { NoteText(f.name, it) } }
+            .mapNotNull { f -> runCatching { f.readText(Charsets.UTF_8) }.getOrNull()?.takeIf { keep(f.name, it) }?.let { NoteText(f.name, it) } }
             .toList()
     }
 }
+/** Notas "Cartões de erros" (só leitura): os cartões desmarcados viram Bosses no app. */
+fun desktopCardNotes(dir: File?) = DesktopQuestionNotes(dir) { name, text -> ObsidianCards.isCardNote(name, text) }
