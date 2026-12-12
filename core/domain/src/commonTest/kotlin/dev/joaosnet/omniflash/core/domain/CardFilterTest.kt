@@ -55,6 +55,15 @@ class CardFilterTest {
     }
 
     @Test
+    fun erroDaRodadaUsaABancaQueJaEstaNosCards() {
+        val withFull = cards + card("6", "TI", "Fundação Exemplo") + card("7", "TI", "Fundação Exemplo")
+        assertEquals("Fundação Exemplo", CardFilter.boardFor(withFull, "exemplo"))
+        assertEquals("Banca A", CardFilter.boardFor(withFull, "banca a"))
+        assertEquals("Outra", CardFilter.boardFor(withFull, " Outra "))
+        assertEquals("", CardFilter.boardFor(withFull, ""))
+    }
+
+    @Test
     fun semBancaNoCsvUsaOConcurso() {
         fun attempt(uid: String, q: String, board: String, contest: String) = GranAttempt(
             uid = uid, date = day, time = null, questionId = q, discipline = "Português", subject = "Crase",

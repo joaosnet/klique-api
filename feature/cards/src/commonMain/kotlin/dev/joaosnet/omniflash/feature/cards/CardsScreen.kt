@@ -55,6 +55,7 @@ import dev.joaosnet.omniflash.core.data.Settings
 import dev.joaosnet.omniflash.core.domain.cards.CardFilter
 import dev.joaosnet.omniflash.core.domain.cards.FinalReview
 import kotlinx.datetime.LocalDate
+import dev.joaosnet.omniflash.core.designsystem.AddErrorDialog
 import dev.joaosnet.omniflash.core.designsystem.Bar
 import dev.joaosnet.omniflash.core.designsystem.KeyCommand
 import dev.joaosnet.omniflash.core.designsystem.LocalHasKeyboard
@@ -255,8 +256,8 @@ fun CardsScreen(repository: OmniRepository, source: GranCsvSource, game: GameSta
     if (adding) {
         AddErrorDialog(
             onDismiss = { adding = false },
-            onSave = { d, s, b, c, r, l ->
-                scope.launch { repository.addManualCard(d, s, b, c, r, l) }
+            onSave = { e ->
+                scope.launch { repository.addManualCard(e.discipline, e.subject, e.board, e.cause, e.rule, e.link) }
                 message = "Erro anotado: já está na revisão de hoje."
                 adding = false
             },
@@ -402,39 +403,6 @@ private fun EditCardDialog(card: ErrorCard, onDismiss: () -> Unit, onSave: (Stri
             }
         },
         confirmButton = { Button(onClick = { onSave(cause, rule) }) { Text("Salvar") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-    )
-}
-
-@Composable
-private fun AddErrorDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
-    var discipline by remember { mutableStateOf("") }
-    var subject by remember { mutableStateOf("") }
-    var board by remember { mutableStateOf("") }
-    var cause by remember { mutableStateOf("") }
-    var rule by remember { mutableStateOf("") }
-    var link by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Anotar erro") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(discipline, { discipline = it }, label = { Text("Matéria *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(subject, { subject = it }, label = { Text("Assunto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(board, { board = it }, label = { Text("Banca") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    listOf("Lacuna teórica", "Falta de atenção", "Pegadinha da banca", "Tempo").forEach { c ->
-                        FilterChip(selected = cause == c, onClick = { cause = c }, label = { Text(c) })
-                    }
-                }
-                OutlinedTextField(cause, { cause = it }, label = { Text("Causa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(rule, { rule = it }, label = { Text("Regra de 1 linha") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(link, { link = it }, label = { Text("Link (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onSave(discipline, subject, board, cause, rule, link) }, enabled = discipline.isNotBlank()) { Text("Salvar") }
-        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

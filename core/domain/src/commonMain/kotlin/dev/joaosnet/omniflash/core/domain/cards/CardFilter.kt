@@ -26,6 +26,19 @@ object CardFilter {
     fun validBoard(cards: List<ErrorCard>, saved: String?): String? =
         saved?.takeIf { s -> s.isNotBlank() && cards.any { it.board == s } }
 
+    /**
+     * Banca para um erro anotado numa rodada: usa o nome que já está nos cards (ex.: "Fundação CETAP" para "CETAP"),
+     * para o erro cair no mesmo filtro de banca da revisão. Sem nenhum parecido, fica o nome do perfil.
+     */
+    fun boardFor(cards: List<ErrorCard>, hint: String): String {
+        val h = hint.trim()
+        if (h.isEmpty()) return ""
+        val names = boards(cards).map { it.value }
+        return names.firstOrNull { it.equals(h, ignoreCase = true) }
+            ?: names.firstOrNull { it.contains(h, ignoreCase = true) }
+            ?: h
+    }
+
     private fun options(cards: List<ErrorCard>, key: (ErrorCard) -> String): List<FilterOption> =
         cards.map(key).filter { it.isNotBlank() }.groupingBy { it }.eachCount()
             .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })

@@ -31,11 +31,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.joaosnet.omniflash.core.data.OmniRepository
+import dev.joaosnet.omniflash.core.data.addManualCard
 import dev.joaosnet.omniflash.core.data.observeRounds
 import dev.joaosnet.omniflash.core.data.saveRound
+import dev.joaosnet.omniflash.core.designsystem.AddErrorDialog
 import dev.joaosnet.omniflash.core.designsystem.BossBar
 import dev.joaosnet.omniflash.core.designsystem.LabeledProgress
 import dev.joaosnet.omniflash.core.designsystem.rememberFeedback
+import dev.joaosnet.omniflash.core.domain.cards.CardFilter
 import dev.joaosnet.omniflash.core.domain.game.Bosses
 import dev.joaosnet.omniflash.core.domain.game.GameEngine
 import dev.joaosnet.omniflash.core.domain.game.Heroes
@@ -65,6 +68,10 @@ fun QuestoesScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
     var blank by rememberSaveable { mutableIntStateOf(0) }
     var lastMark by rememberSaveable { mutableIntStateOf(0) }
     var saved by rememberSaveable { mutableStateOf(false) }
+    // Erros da rodada que já viraram card (o resto pode ser anotado no fim).
+    var noted by rememberSaveable { mutableIntStateOf(0) }
+    var noting by remember { mutableStateOf(false) }
+    val cards by remember { repository.observeCards() }.collectAsState(initial = emptyList())
     val rounds by remember { repository.observeRounds() }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val plan = RoundPlan(profile, count)
@@ -105,7 +112,7 @@ fun QuestoesScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
     }
 
     fun reset() {
-        running = false; elapsed = 0; right = 0; wrong = 0; blank = 0; lastMark = 0; saved = false
+        running = false; elapsed = 0; right = 0; wrong = 0; blank = 0; lastMark = 0; saved = false; noted = 0; noting = false
     }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,7 +181,17 @@ fun QuestoesScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            Text("Rodada salva. Erros com causa e regra viram cards: anote no Gran ou em Revisar → Anotar erro.")
+            if (wrong > noted) {
+                Text("Rodada salva. Anote cada erro com a causa e a regra: ele vira card na revisão de hoje.")
+                Button(
+                    onClick = { noting = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = OmniColors.Fire),
+                ) { Text("📝 Anotar erro ${noted + 1} de $wrong", fontWeight = FontWeight.Bold) }
+            } else if (noted > 0) {
+                Text("✅ $noted erro(s) viraram cards: já estão em Revisar para hoje.", color = OmniColors.Right, fontWeight = FontWeight.Bold)
+            } else {
+                Text("Rodada salva.")
+            }
             Button(onClick = ::reset) { Text("Nova rodada") }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -218,5 +235,19 @@ fun QuestoesScreen(repository: OmniRepository, modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+
+    if (noting) {
+        AddErrorDialog(
+            title = "Anotar erro ${noted + 1} de $wrong",
+            discipline = discipline.trim(),
+            board = CardFilter.boardFor(cards, profile.board),
+            onDismiss = { noting = false },
+            onSave = { e ->
+                scope.launch { repository.addManualCard(e.discipline, e.subject, e.board, e.cause, e.rule, e.link) }
+                noted++
+                noting = false
+            },
+        )
     }
 }

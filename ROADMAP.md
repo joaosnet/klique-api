@@ -43,6 +43,10 @@ Cada etapa só é publicada se compilar e os testes passarem.
 - [x] Revisar: botão ⚡ Revisão final na semana da prova (ou 🔁 Adiantar quando acabam os cards do dia) passa por todos os erros do filtro, do mais fraco ao mais firme
 - [x] Acertar um card antes da hora não infla a agenda do SM-2; errar volta para amanhã; card revisado hoje sai da fila
 
+## ✅ v0.5.1: erros da rodada viram cards (12/12/2026)
+- [x] Fim da rodada cronometrada: botão 📝 Anotar erro 1 de N, com matéria e banca já preenchidas (a banca usa o nome que já está nos cards, ex.: CETAP → nome completo do Gran)
+- [x] Cada erro anotado entra na revisão de hoje; diálogo Anotar erro compartilhado entre Revisar e Questões
+
 ## 1. Flashcards
 - [ ] Guardar a sessão do simulado no card (hoje só o concurso entra, no lugar da banca)
 - [ ] Avaliar FSRS no lugar do SM-2 (mesma interface `Sm2.review`)
@@ -53,7 +57,7 @@ Cada etapa só é publicada se compilar e os testes passarem.
 
 ## 3. Questões
 - [ ] Perfis TCE-GO (FCC) e BACEN (FGV) quando os editais saírem
-- [ ] Erro registrado na rodada vira card na hora
+- [x] Erro registrado na rodada vira card na hora (v0.5.1)
 
 ## 4. Plano
 - [ ] Metas semanais
