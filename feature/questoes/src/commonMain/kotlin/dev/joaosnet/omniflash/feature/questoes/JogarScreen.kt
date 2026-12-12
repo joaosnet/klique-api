@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -171,7 +173,10 @@ private fun CampaignMap(
     val world = c.worlds.firstOrNull { it.id == worldId } ?: c.nextPhase?.let { c.world(it.worldId) } ?: c.worlds.firstOrNull()
     val nextId = c.nextPhase?.id
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val list = rememberLazyListState()
+    // O painel da Dungeon abre logo abaixo dos cartões: rola até ele para não ficar escondido.
+    LaunchedEffect(dungeonSetup) { if (dungeonSetup && !c.isEmpty) list.animateScrollToItem(2) }
+    LazyColumn(modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("Campanha")
             if (!c.isEmpty) {

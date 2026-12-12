@@ -300,19 +300,11 @@ private fun RoomPanel(
     LaunchedEffect(s.index) { scroll.scrollTo(0) }
     val hasKeyboard = LocalHasKeyboard.current
     val trap = remember(q.id) { Traps.has(textOf(q)) }
-    val lock = Brake.lockSeconds(q.subject, trap, st.readLock)
-    var now by remember { mutableLongStateOf(nowMillis()) }
-    LaunchedEffect(s.index, s.revealed) {
-        while (!s.revealed) {
-            now = nowMillis()
-            delay(250)
-        }
-    }
-    val remaining = (lock - ((now - st.roomStartMillis) / 1000).toInt()).coerceAtLeast(0)
     val out = st.run.last.takeIf { s.revealed }
 
+    Column(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Surface(
@@ -359,34 +351,7 @@ private fun RoomPanel(
             )
         }
 
-        if (out == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                val ready = remaining == 0 && st.selected != null
-                OutlinedButton(onClick = { onBet(Bet.PULAR) }, modifier = Modifier.weight(1f).height(52.dp)) {
-                    Text("🛡️ Pular", fontWeight = FontWeight.Bold)
-                }
-                Button(onClick = { onBet(Bet.PROVAVEL) }, enabled = ready, modifier = Modifier.weight(1f).height(52.dp)) {
-                    Text(if (remaining > 0) "🔒 ${remaining}s" else "🤔 Provável", fontWeight = FontWeight.Bold)
-                }
-                Button(
-                    onClick = { onBet(Bet.CERTEZA) }, enabled = ready,
-                    colors = ButtonDefaults.buttonColors(containerColor = OmniColors.Gold, contentColor = Color(0xFF3A2600)),
-                    modifier = Modifier.weight(1f).height(52.dp),
-                ) {
-                    Text(if (remaining > 0) "🔒 ${remaining}s" else "🎯 Certeza", fontWeight = FontWeight.Bold)
-                }
-            }
-            Text(
-                when {
-                    trap && remaining > 0 -> "Comando-armadilha: releia o que a questão pede. Risque as que sabe que não são."
-                    remaining > 0 -> "Leitura sem pressa: a trava solta em ${remaining}s."
-                    st.selected == null -> "Escolha uma alternativa. Certeza dobra o ganho e o dano."
-                    else -> "Certeza = 2x pontos se acertar, 2x dano se errar."
-                } + if (hasKeyboard) "  ·  A–E escolhe, Enter confirma como Provável" else "",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
+        if (out != null) {
             OutcomeLine(out.let { o ->
                 when (o.correct) {
                     true -> buildString {
@@ -427,6 +392,53 @@ private fun RoomPanel(
                     Text((if (s.isLast) "Ver resultado" else "Próxima sala") + if (hasKeyboard) "  (Enter)" else "", fontWeight = FontWeight.Bold)
                 }
             }
+        }
+    }
+    if (out == null) BetBar(s.index, q.subject, trap, st, hasKeyboard, onBet)
+    }
+}
+
+/** Barra fixa de apostas. O relógio da trava mora só aqui, para não redesenhar a questão a cada tique. */
+@Composable
+private fun BetBar(index: Int, subject: String, trap: Boolean, st: DungeonState, hasKeyboard: Boolean, onBet: (Bet) -> Unit) {
+    val lock = Brake.lockSeconds(subject, trap, st.readLock)
+    var now by remember { mutableLongStateOf(nowMillis()) }
+    LaunchedEffect(index, st.roomStartMillis) {
+        while (true) {
+            now = nowMillis()
+            if (now - st.roomStartMillis >= lock * 1000L) break
+            delay(250)
+        }
+    }
+    val remaining = (lock - ((now - st.roomStartMillis) / 1000).toInt()).coerceAtLeast(0)
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                val ready = remaining == 0 && st.selected != null
+                OutlinedButton(onClick = { onBet(Bet.PULAR) }, modifier = Modifier.weight(1f).height(48.dp)) {
+                    Text("🛡️ Pular", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Button(onClick = { onBet(Bet.PROVAVEL) }, enabled = ready, modifier = Modifier.weight(1f).height(48.dp)) {
+                    Text(if (remaining > 0) "🔒 ${remaining}s" else "🤔 Provável", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Button(
+                    onClick = { onBet(Bet.CERTEZA) }, enabled = ready,
+                    colors = ButtonDefaults.buttonColors(containerColor = OmniColors.Gold, contentColor = Color(0xFF3A2600)),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Text(if (remaining > 0) "🔒 ${remaining}s" else "🎯 Certeza", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+            Text(
+                when {
+                    trap && remaining > 0 -> "Comando-armadilha: releia o que a questão pede. Risque as que sabe que não são."
+                    remaining > 0 -> "Leitura sem pressa: a trava solta em ${remaining}s."
+                    st.selected == null -> "Escolha uma alternativa. Certeza dobra o ganho e o dano."
+                    else -> "Certeza = 2x pontos se acertar, 2x dano se errar."
+                } + if (hasKeyboard) "  ·  A–E escolhe, Enter = Provável" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
